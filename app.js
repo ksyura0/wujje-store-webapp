@@ -624,7 +624,7 @@ document.querySelectorAll(".filter-chip").forEach((c) => {
     document.querySelectorAll(".filter-chip").forEach((x) => x.classList.remove("active"));
     c.classList.add("active");
     activeFilter = c.dataset.filter;
-    renderCategories();
+    if (typeof renderCategories === 'function') renderCategories();
   });
 });
 
@@ -1592,7 +1592,7 @@ document.getElementById("productSearchInput")?.addEventListener("input", (e) => 
   }
 
   const matches = [];
-  CATEGORIES.forEach((cat) => {
+  window.CATEGORIES.forEach((cat) => {
     if (!cat.items) return;
     cat.items.forEach((item) => {
       const title = (item.title || "").toLowerCase();
