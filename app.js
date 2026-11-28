@@ -355,8 +355,9 @@
       // Update profile balance display if on that tab
       const balanceEl = document.getElementById("profileTonBalanceVal");
       if (!balanceEl) return;
-      if (tonBalance !== null) {
-        balanceEl.textContent = `${tonBalance.toFixed(4)} TON`;
+      const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
+      if (tBal !== null) {
+        balanceEl.textContent = `${tBal.toFixed(4)} TON`;
       } else if (tonConnectUI.wallet) {
         balanceEl.textContent = "Загрузка...";
       }
@@ -535,12 +536,14 @@
       const balanceEl = document.getElementById("web3Balance");
       const rateEl = document.getElementById("web3Rate");
       const txListEl = document.getElementById("web3TxList");
+      if (!statusEl || !balanceEl || !rateEl || !txListEl) return;
 
       // Update status and balance
+      const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
       if (tonConnectUI.wallet) {
         statusEl.textContent = "✅ Подключен";
         statusEl.style.color = "var(--accent)";
-        balanceEl.textContent = tonBalance !== null ? `${tonBalance.toFixed(4)} TON` : "Загрузка...";
+        balanceEl.textContent = tBal !== null ? `${tBal.toFixed(4)} TON` : "Загрузка...";
         rateEl.textContent = `${currentTonRate} ₽ за TON`;
       } else {
         statusEl.textContent = "❌ Не подключен";
