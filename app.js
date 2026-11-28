@@ -2204,9 +2204,8 @@ if (typeof setRubBalance === 'function') setRubBalance(typeof rubBalance !== 'un
 if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
 if (typeof updateHubQuote === 'function') updateHubQuote();
 if (typeof renderRecentUsers === 'function') renderRecentUsers();
-// Force load data from catalog.js before rendering
-window.CATEGORIES = window.CATEGORIES_BASE ? [...window.CATEGORIES_BASE] : [];
-window.PACKAGES = (window.PACKAGES_BASE || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
+// Ensure PACKAGES have TON conversion
+window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
 activeFilter = "all";
 if (typeof renderCategories === 'function') renderCategories();
 if (typeof renderPackages === 'function') renderPackages();
