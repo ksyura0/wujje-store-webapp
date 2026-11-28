@@ -331,7 +331,7 @@
 
     // Track wallet connection status and balance
     let tonBalance = null;
-    function fetchTonBalance() {
+    async function fetchTonBalance() {
       if (typeof tonConnectUI === 'undefined' || !tonConnectUI.wallet?.account?.address) return null;
       try {
         const address = tonConnectUI.wallet.account.address;
