@@ -1651,8 +1651,9 @@
       let spentRub = 0, totalStars = 0;
       orders.forEach((o) => { spentRub += Number(o.rubAmount || 0); totalStars += Number(o.stars || 0); });
 
-      document.getElementById("profileBalanceVal").textContent = `${fmt(rubBalance)} ₽`;
-      document.getElementById("profileTonBalanceVal").textContent = tonBalance !== null ? `${tonBalance.toFixed(4)} TON` : (tonConnectUI.wallet ? "Загрузка..." : "Не подключен");
+      document.getElementById("profileBalanceVal").textContent = `${fmt(typeof rubBalance !== 'undefined' ? rubBalance : 0)} ₽`;
+      const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
+      document.getElementById("profileTonBalanceVal").textContent = tBal !== null ? `${tBal.toFixed(4)} TON` : (tonConnectUI.wallet ? "Загрузка..." : "Не подключен");
       document.getElementById("profileSpentVal").textContent = `${fmt(spentRub)} ₽`;
       document.getElementById("profileStarsVal").textContent = `${fmt(totalStars)} ⭐`;
       document.getElementById("profileOrdersVal").textContent = String(orders.length);
@@ -1675,7 +1676,7 @@
         { title: "🚀 Первый шаг", desc: "Оформить 1 заказ", ok: orders.length >= 1 },
         { title: "⭐ Стрелок", desc: "От 500 Stars", ok: totalStars >= 500 },
         { title: "💎 Web3", desc: "Подключить TON", ok: Boolean(tonConnectUI.wallet) },
-        { title: "🎟 Промо", desc: "Ввести промокод", ok: Boolean(appliedPromo?.code) },
+        { title: "🎟 Промо", desc: "Ввести промокод", ok: Boolean((typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code) },
         { title: "🤝 Команда", desc: "Пригласить друга", ok: (referralStats.total_refs || 0) >= 1 }
       ];
       document.getElementById("achCounterText").textContent = `${achs.filter((a) => a.ok).length} / ${achs.length}`;
@@ -1774,7 +1775,7 @@
       btn.disabled = true;
       st.textContent = "Готовим QR-код...";
 
-      const d = await API.requestTopup(tg?.initData || "", amount, "СБП / QR", appliedPromo?.code || null);
+      const d = await API.requestTopup(tg?.initData || "", amount, "СБП / QR", (typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code || null);
 
       if (d?.ok) {
         st.textContent = "";
