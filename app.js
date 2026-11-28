@@ -2220,11 +2220,11 @@ if (typeof renderRecentUsers === 'function') renderRecentUsers();
 // Ensure PACKAGES have TON conversion
 window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
 activeFilter = "all";
-if (typeof renderCategories === 'function') renderCategories();
+if (typeof window.renderCategories === 'function') window.renderCategories();
 if (typeof renderPackages === 'function') renderPackages();
 if (typeof syncBalance === 'function') syncBalance();
 if (typeof syncReferralInfo === 'function') syncReferralInfo();
-if (typeof switchScreen === 'function') { try { switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
+if (typeof window.switchScreen === 'function') { try { window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
 // Bind dock-btn click handlers AFTER all functions are defined and DOM ready
 document.querySelectorAll(".dock-btn").forEach((btn) => {
@@ -2232,17 +2232,17 @@ document.querySelectorAll(".dock-btn").forEach((btn) => {
     try {
       haptic("light");
       const tab = btn.dataset.tab;
-      if (tab === "hub") { if (typeof switchScreen === 'function') switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
+      if (tab === "hub") { if (typeof window.switchScreen === 'function') window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
       if (tab === "orders") {
         try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
-        if (typeof switchScreen === 'function') switchScreen("orders", "Мои заказы", "История покупок");
+        if (typeof window.switchScreen === 'function') window.switchScreen("orders", "Мои заказы", "История покупок");
       }
       if (tab === "profile") {
         try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) { console.error("renderProfile error:", e); }
         try { if (typeof syncReferralInfo === 'function') syncReferralInfo(); } catch (e) { console.error("syncReferralInfo error:", e); }
-        if (typeof switchScreen === 'function') switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
+        if (typeof window.switchScreen === 'function') window.switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
       }
-      if (tab === "faq") { if (typeof switchScreen === 'function') switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
+      if (tab === "faq") { if (typeof window.switchScreen === 'function') window.switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
     } catch (e) {
       console.error("dock-btn handler error:", e);
     }
