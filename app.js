@@ -183,7 +183,7 @@ window.CATEGORIES = [
   {
     id: "nft_gifts", group: "nft", img: "./icons/nft.png", emoji: "🎁",
     title: "NFT подарки", desc: "Простая лента подарков",
-    get fromText() { return window.GIFTS_FEED?.length > 0 ? `От ${fmt(Math.min(...window.GIFTS_FEED.map(g => g.priceRub)))} ₽` : "От 150 ₽"; },
+    get fromText() { const prices = window.GIFTS_FEED?.map(g => g.priceRub) || []; return prices.length > 0 ? `От ${fmt(Math.min(...prices))} ₽` : "От 150 ₽"; },
     get badge() { return `${window.GIFTS_FEED?.length || 0} в наличии`; },
     action: "openGiftsFeed"
   },
@@ -2216,7 +2216,7 @@ if (typeof renderCategories === 'function') renderCategories();
 if (typeof renderPackages === 'function') renderPackages();
 if (typeof syncBalance === 'function') syncBalance();
 if (typeof syncReferralInfo === 'function') syncReferralInfo();
-if (typeof switchScreen === 'function') switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии");
+if (typeof switchScreen === 'function') { try { switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
 // Bind dock-btn click handlers AFTER all functions are defined and DOM ready
 document.querySelectorAll(".dock-btn").forEach((btn) => {
