@@ -521,6 +521,11 @@ function switchScreen(viewName, title, sub, markImg = null) {
   const activeTab = isSub ? "hub" : viewName;
   document.querySelectorAll(".dock-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === activeTab));
   window.scrollTo({ top: 0, behavior: "smooth" });
+
+  // Render categories when switching to hub screen
+  if (viewName === "hub" && typeof renderCategories === 'function') {
+    renderCategories();
+  }
 }
 
 function goBack() {
@@ -1703,7 +1708,7 @@ function renderProfile() {
       <div class="ach-desc">${a.desc}</div>
     </div>
   `).join("");
-  renderThemePickers();
+  if (typeof renderThemePickers === 'function') renderThemePickers();
 }
 
 document.getElementById("profileTopupBtn").addEventListener("click", () => openTopup());
