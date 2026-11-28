@@ -629,10 +629,16 @@ document.querySelectorAll(".filter-chip").forEach((c) => {
 });
 
 function renderCategories() {
+  console.log("🎯 renderCategories called, window.CATEGORIES:", window.CATEGORIES?.length || 0, "items");
   const grid = document.getElementById("categoriesGrid");
-  if (!grid) return;
+  if (!grid) {
+    console.error("❌ categoriesGrid not found");
+    return;
+  }
   const catList = window.CATEGORIES || [];
+  console.log("catList:", catList.length);
   const list = activeFilter === "all" ? catList : catList.filter((c) => c.group === activeFilter);
+  console.log("filtered list:", list.length);
   grid.innerHTML = "";
   list.forEach((cat) => {
     const card = document.createElement("button");
@@ -2218,15 +2224,37 @@ if (typeof syncBalance === 'function') syncBalance();
 if (typeof syncReferralInfo === 'function') syncReferralInfo();
 if (typeof switchScreen === 'function') { try { switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
+console.log("📋 After switchScreen init - window.CATEGORIES:", window.CATEGORIES?.length || 0, "typeof renderCategories:", typeof renderCategories);
+
 // Bind dock-btn click handlers AFTER all functions are defined and DOM ready
 document.querySelectorAll(".dock-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    haptic("light");
-    const tab = btn.dataset.tab;
-    if (tab === "hub") { if (typeof switchScreen === 'function') switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
-    if (tab === "orders") { if (typeof renderOrders === 'function') renderOrders(); if (typeof switchScreen === 'function') switchScreen("orders", "Мои заказы", "История покупок"); }
-    if (tab === "profile") { if (typeof renderProfile === 'function') renderProfile(); if (typeof syncReferralInfo === 'function') syncReferralInfo(); if (typeof switchScreen === 'function') switchScreen("profile", "Профиль", "Ранги, темы и рефералка"); }
-    if (tab === "faq") { if (typeof switchScreen === 'function') switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
+    try {
+      haptic("light");
+      const tab = btn.dataset.tab;
+      console.log(`🔄 dock-btn clicked: tab=${tab}`);
+      if (tab === "hub") {
+        console.log("switchScreen check:", typeof switchScreen === 'function');
+        if (typeof switchScreen === 'function') switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии");
+      }
+      if (tab === "orders") {
+        try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
+        console.log("switchScreen check:", typeof switchScreen === 'function');
+        if (typeof switchScreen === 'function') switchScreen("orders", "Мои заказы", "История покупок");
+      }
+      if (tab === "profile") {
+        try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) { console.error("renderProfile error:", e); }
+        try { if (typeof syncReferralInfo === 'function') syncReferralInfo(); } catch (e) { console.error("syncReferralInfo error:", e); }
+        console.log("switchScreen check:", typeof switchScreen === 'function');
+        if (typeof switchScreen === 'function') switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
+      }
+      if (tab === "faq") {
+        console.log("switchScreen check:", typeof switchScreen === 'function');
+        if (typeof switchScreen === 'function') switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта");
+      }
+    } catch (e) {
+      console.error("dock-btn handler error:", e);
+    }
   });
 });
 
