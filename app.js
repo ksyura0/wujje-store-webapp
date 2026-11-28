@@ -331,8 +331,8 @@
 
     // Track wallet connection status and balance
     let tonBalance = null;
-    async function fetchTonBalance() {
-      if (!tonConnectUI.wallet?.account?.address) return null;
+    function fetchTonBalance() {
+      if (typeof tonConnectUI === 'undefined' || !tonConnectUI.wallet?.account?.address) return null;
       try {
         const address = tonConnectUI.wallet.account.address;
         // Using tonapi.io free API to get balance
@@ -358,7 +358,7 @@
       const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
       if (tBal !== null) {
         balanceEl.textContent = `${tBal.toFixed(4)} TON`;
-      } else if (tonConnectUI.wallet) {
+      } else if (typeof tonConnectUI !== 'undefined' && tonConnectUI.wallet) {
         balanceEl.textContent = "Загрузка...";
       }
     }
@@ -376,7 +376,7 @@
     });
 
     // Initial check for already connected wallet
-    if (tonConnectUI.wallet) {
+    if (typeof tonConnectUI !== 'undefined' && tonConnectUI.wallet) {
       fetchTonBalance();
     }
 
@@ -540,7 +540,7 @@
 
       // Update status and balance
       const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
-      if (tonConnectUI.wallet) {
+      if (typeof tonConnectUI !== 'undefined' && tonConnectUI.wallet) {
         statusEl.textContent = "✅ Подключен";
         statusEl.style.color = "var(--accent)";
         balanceEl.textContent = tBal !== null ? `${tBal.toFixed(4)} TON` : "Загрузка...";
@@ -1656,7 +1656,8 @@
 
       document.getElementById("profileBalanceVal").textContent = `${fmt(typeof rubBalance !== 'undefined' ? rubBalance : 0)} ₽`;
       const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
-      document.getElementById("profileTonBalanceVal").textContent = tBal !== null ? `${tBal.toFixed(4)} TON` : (tonConnectUI.wallet ? "Загрузка..." : "Не подключен");
+      const hasWallet = typeof tonConnectUI !== 'undefined' && tonConnectUI.wallet;
+      document.getElementById("profileTonBalanceVal").textContent = tBal !== null ? `${tBal.toFixed(4)} TON` : (hasWallet ? "Загрузка..." : "Не подключен");
       document.getElementById("profileSpentVal").textContent = `${fmt(spentRub)} ₽`;
       document.getElementById("profileStarsVal").textContent = `${fmt(totalStars)} ⭐`;
       document.getElementById("profileOrdersVal").textContent = String(orders.length);
@@ -1678,7 +1679,7 @@
       const achs = [
         { title: "🚀 Первый шаг", desc: "Оформить 1 заказ", ok: orders.length >= 1 },
         { title: "⭐ Стрелок", desc: "От 500 Stars", ok: totalStars >= 500 },
-        { title: "💎 Web3", desc: "Подключить TON", ok: Boolean(tonConnectUI.wallet) },
+        { title: "💎 Web3", desc: "Подключить TON", ok: typeof tonConnectUI !== 'undefined' && Boolean(tonConnectUI.wallet) },
         { title: "🎟 Промо", desc: "Ввести промокод", ok: Boolean((typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code) },
         { title: "🤝 Команда", desc: "Пригласить друга", ok: (referralStats.total_refs || 0) >= 1 }
       ];
@@ -2140,8 +2141,8 @@
       const recipient = currentCheckoutTarget || "";
       try {
         if (!recipient || recipient.length < 2) throw new Error("Укажи корректного получателя");
-        if (!tonConnectUI.wallet) {
-          await tonConnectUI.openModal();
+        if (typeof tonConnectUI === 'undefined' || !tonConnectUI.wallet) {
+          if (typeof tonConnectUI !== 'undefined') await tonConnectUI.openModal();
           return;
         }
 
