@@ -495,11 +495,14 @@
     }
 
     const themeSheet = document.getElementById("themeSheet");
-    document.getElementById("confirmThemeBtn").addEventListener("click", () => {
-      haptic("medium");
-      localStorage.setItem(CONFIG.THEME_KEY, currentTheme);
-      themeSheet.classList.remove("open");
-    });
+    const confirmThemeBtn = document.getElementById("confirmThemeBtn");
+    if (confirmThemeBtn) {
+      confirmThemeBtn.addEventListener("click", () => {
+        haptic("medium");
+        localStorage.setItem(CONFIG.THEME_KEY, currentTheme);
+        if (themeSheet) themeSheet.classList.remove("open");
+      });
+    }
 
     function switchScreen(viewName, title, sub, markImg = null) {
       currentView = viewName;
@@ -528,7 +531,8 @@
       else switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии");
     }
 
-    document.getElementById("backBtn").addEventListener("click", goBack);
+    const backBtn = document.getElementById("backBtn");
+    if (backBtn) backBtn.addEventListener("click", goBack);
     try { tg?.BackButton?.onClick?.(goBack); } catch (e) {}
 
     function renderWeb3Info() {
@@ -574,31 +578,40 @@
 
     const hubCustomStars = document.getElementById("hubCustomStars");
     function updateHubQuote() {
+      if (!hubCustomStars) return;
       const q = calcQuote(hubCustomStars.value);
-      document.getElementById("hubQuoteRub").textContent = `${fmt(q.rub)} ₽`;
-      document.getElementById("hubQuoteTon").textContent = `${q.ton} TON`;
+      const rubEl = document.getElementById("hubQuoteRub");
+      const tonEl = document.getElementById("hubQuoteTon");
+      if (rubEl) rubEl.textContent = `${fmt(q.rub)} ₽`;
+      if (tonEl) tonEl.textContent = `${q.ton} TON`;
     }
-    hubCustomStars.addEventListener("input", updateHubQuote);
+    if (hubCustomStars) hubCustomStars.addEventListener("input", updateHubQuote);
     document.querySelectorAll(".hub-add").forEach((b) => {
       b.addEventListener("click", () => {
         haptic("light");
-        hubCustomStars.value = String(Math.min(100000, (Number(hubCustomStars.value) || 0) + Number(b.dataset.add)));
-        updateHubQuote();
+        if (hubCustomStars) {
+          hubCustomStars.value = String(Math.min(100000, (Number(hubCustomStars.value) || 0) + Number(b.dataset.add)));
+          updateHubQuote();
+        }
       });
     });
 
-    document.getElementById("hubGoStarsBtn").addEventListener("click", () => {
-      haptic("medium");
-      activeCategory = CATEGORIES[0];
-      switchScreen("stars", "Telegram Stars", "Telegram · Быстрое оформление", "./icons/telegram.png");
-      applyCustomStars(hubCustomStars.value);
-    });
+    const hubGoStarsBtn = document.getElementById("hubGoStarsBtn");
+    if (hubGoStarsBtn) {
+      hubGoStarsBtn.addEventListener("click", () => {
+        haptic("medium");
+        if (hubCustomStars) applyCustomStars(hubCustomStars.value);
+        switchScreen("stars", "Telegram Stars", "Telegram · Быстрое оформление", "./icons/telegram.png");
+      });
+    }
 
-    document.getElementById("heroQuickStarsBtn").addEventListener("click", () => {
-      haptic("light");
-      activeCategory = CATEGORIES[0];
-      switchScreen("stars", "Telegram Stars", "Telegram · Выбор пакета", "./icons/telegram.png");
-    });
+    const heroQuickStarsBtn = document.getElementById("heroQuickStarsBtn");
+    if (heroQuickStarsBtn) {
+      heroQuickStarsBtn.addEventListener("click", () => {
+        haptic("light");
+        switchScreen("stars", "Telegram Stars", "Telegram · Выбор пакета", "./icons/telegram.png");
+      });
+    }
 
     document.querySelectorAll(".filter-chip").forEach((c) => {
       c.addEventListener("click", () => {
@@ -1334,6 +1347,7 @@
 
     const targetInput = document.getElementById("targetUsername");
     const customStarsInput = document.getElementById("customStarsInput");
+    if (!customStarsInput) return;
 
     // Auto-populate @username for targetInput if available from Telegram
     if (targetInput) {
@@ -1375,9 +1389,9 @@
 
     function renderPackages() {
       const grid = document.getElementById("packagesGrid");
-      if (!grid) return;
+      if (!grid || !window.PACKAGES) return;
       grid.innerHTML = "";
-      PACKAGES.forEach((pkg, idx) => {
+      window.PACKAGES.forEach((pkg, idx) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "package-card" + (idx === 0 ? " active" : "");
