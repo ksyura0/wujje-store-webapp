@@ -167,7 +167,8 @@ async function initGiftsFeed() {
     // Fallback: empty feed if API fails
     window.GIFTS_FEED = [];
   }
-initGiftsFeed();
+}
+initGiftsFeed().catch(e => console.error("initGiftsFeed error:", e));
 
 // Build NFT collections and CATEGORIES from catalog data
 window.CATEGORIES = [
