@@ -298,7 +298,6 @@
 
     <section id="screen-faq" class="screen">
       <div class="faq-item">
-      <div class="faq-item">
         <div class="faq-q">Как учитывается курс TON / GRAM?</div>
         <div class="faq-a">Расчёт привязан к рублю с учётом текущей просадки TON (~84 ₽) и запасом маржи, чтобы магазин не уходил в минус при колебаниях курса.</div>
       </div>
@@ -492,7 +491,7 @@
       100% { transform: scale(1); opacity: 1; }
     }
   </style>
-  <script src="app.js?v=20261127_34" defer></script>
+  <script src="app.js?v=20261127_35" defer></script>
   <script>
   // Live gifts catalog integration - runs after main app initialization
   function resolveGiftArtwork(item, fallbackSvg) {
@@ -744,36 +743,6 @@
   setInterval(() => {
     if (document.visibilityState === "visible") syncLiveGiftsCatalog();
   }, 60000);
-
-  // ============================================
-  // PERFORMANCE OPTIMIZATIONS INTEGRATION
-  // ============================================
-
-  // Загружаем скрипт оптимизаций
-  const perfScript = document.createElement('script');
-  perfScript.src = 'performance-optimizations.js';
-  perfScript.onload = () => {
-
-    // Инициализируем оптимизации
-    if (window.perfOptimizations) {
-      window.perfOptimizations.init();
-
-      // Определяем тип устройства
-      const isLowEnd = window.perfOptimizations.isLowEndDevice();
-
-      if (isLowEnd) {
-
-        // Заменяем svgArt на упрощенную версию
-        const originalSvgArt = window.svgArt;
-        window.svgArt = (title, floorLabel, bgHex, accentHex, symbol) => {
-          return window.perfOptimizations.simplifiedSvgArt(
-            title, floorLabel, bgHex, accentHex, symbol
-          );
-        };
-      }
-    }
-  };
-  document.head.appendChild(perfScript);
 </script>
 </body>
 </html>
