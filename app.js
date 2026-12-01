@@ -211,7 +211,7 @@ async function initGiftsFeed() {
   }
 
   // Re-render gifts feed if currently viewing it
-  if (currentView === "gifts-feed" && typeof renderGiftsFeed === 'function') {
+  if (currentView === "nft-list" && typeof renderGiftsFeed === 'function') {
     renderGiftsFeed("");
   }
 }
@@ -579,6 +579,11 @@ function switchScreen(viewName, title, sub, markImg = null) {
   if (viewName === "hub" && typeof window.renderCategories === 'function') {
     window.renderCategories();
   }
+
+  // Render gifts feed when switching to nft-list screen
+  if (viewName === "nft-list" && typeof renderGiftsFeed === 'function') {
+    renderGiftsFeed("");
+  }
 }
 window.switchScreen = switchScreen;
 
@@ -798,7 +803,7 @@ if (giftsSearchInput) {
 function openGiftsFeed() {
   if (giftsSearchInput) giftsSearchInput.value = "";
   renderGiftsFeed("");
-  switchScreen("gifts-feed", "NFT подарки", "Поиск и покупка ⚡", "./icons/nft.png");
+  switchScreen("nft-list", "NFT подарки", "Поиск и покупка ⚡", "./icons/nft.png");
 }
 
 // Gift detail modal
