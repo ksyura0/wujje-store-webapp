@@ -209,6 +209,11 @@ async function initGiftsFeed() {
     // Fallback: empty feed if API fails
     window.GIFTS_FEED = [];
   }
+
+  // Re-render gifts feed if currently viewing it
+  if (currentView === "gifts-feed" && typeof renderGiftsFeed === 'function') {
+    renderGiftsFeed("");
+  }
 }
 
 // Initialize gifts feed with error handling
