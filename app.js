@@ -1885,10 +1885,19 @@ document.getElementById("confirmTopupBtn").addEventListener("click", async () =>
     return;
   }
 
+  // Prevent duplicate requests
+  if (btn.dataset.requesting === "true") {
+    st.textContent = "⏳ Запрос уже отправлен...";
+    return;
+  }
+
+  btn.dataset.requesting = "true";
   btn.disabled = true;
   st.textContent = "Готовим QR-код...";
 
   const d = await API.requestTopup(tg?.initData || "", amount, "СБП / QR", (typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code || null);
+
+  btn.dataset.requesting = "false";
 
   if (d?.ok) {
     st.textContent = "";
@@ -1900,7 +1909,6 @@ document.getElementById("confirmTopupBtn").addEventListener("click", async () =>
     document.getElementById("topupPayLink").href = d.pay_url || CONFIG.DEFAULT_PAY_URL;
     document.getElementById("topupQrBox").classList.add("open");
   } else {
-    // Show real error instead of masking it
     let errorMsg = "Ошибка при создании заявки";
     if (!isOnline()) {
       errorMsg = "❌ Нет интернета";
@@ -2137,7 +2145,16 @@ document.getElementById("payWithBalanceBtn").addEventListener("click", async () 
         throw new Error(errorMsg);
       }
 
-      setRubBalance((typeof rubBalance !== 'undefined' ? rubBalance : 0) - needRub, true);
+      // Sync balance from server instead of local deduction
+      if (d?.rub_balance !== undefined) {
+        setRubBalance(d.rub_balance, true);
+      } else {
+        // Fallback: local deduction if server doesn't return balance
+        setRubBalance((typeof rubBalance !== 'undefined' ? rubBalance : 0) - needRub, true);
+      }
+
+      // Then sync to get authoritative value
+      await syncBalance();
 
       const formattedRecipient = `Steam: ${steamData.steam_login} · ${fmt(needRub)} ₽ (RUB)`;
       saveOrder({
@@ -2221,7 +2238,8 @@ document.getElementById("payWithBalanceBtn").addEventListener("click", async () 
     }
     // Other products
     else {
-      setRubBalance((typeof rubBalance !== 'undefined' ? rubBalance : 0) - rub, true);
+      // Don't deduct locally - require server confirmation
+      // Server should return updated balance in response
 
       const orderData = {
         orderId: orderId,
@@ -2235,6 +2253,9 @@ document.getElementById("payWithBalanceBtn").addEventListener("click", async () 
 
       showThankYouModal(orderData);
       payModal.classList.remove("open");
+
+      // Sync actual balance from server
+      await syncBalance();
     }
   } catch (e) {
     st.textContent = `❌ ${e?.message || "Ошибка"}`;
