@@ -593,7 +593,7 @@ button:active, .hero-btn:active, .dock-btn:active { transform: scale(0.97); }
 .glass-card { transition: all 350ms cubic-bezier(0.22, 1, 0.36, 1); }
 .glass-card:hover { transform: translateY(-4px); }
 
-.screen { animation: screenFadeIn 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.screen.active { animation: screenFadeIn 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 @keyframes screenFadeIn {
   0% { opacity: 0; transform: translateY(12px); }
   100% { opacity: 1; transform: translateY(0); }
