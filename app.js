@@ -861,6 +861,8 @@ function openGiftDetail(gift) {
     playLottieAnimation(animContainer, gift.animationUrl);
   }
 }
+
+function openNftModels(col) {
   activeNftCollection = col;
   document.getElementById("nftColTitle").textContent = col.title;
   document.getElementById("nftColFloorInfo").textContent = `Базовый флор: ${fmt(col.floorRub)} ₽ (${col.floorTon} TON) · Редкие модели дороже`;
