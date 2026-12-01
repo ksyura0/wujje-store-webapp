@@ -523,8 +523,8 @@ function switchScreen(viewName, title, sub, markImg = null) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 
   // Render categories when switching to hub screen
-  if (viewName === "hub" && typeof renderCategories === 'function') {
-    renderCategories();
+  if (viewName === "hub" && typeof window.renderCategories === 'function') {
+    window.renderCategories();
   }
 }
 window.switchScreen = switchScreen;
@@ -625,7 +625,7 @@ document.querySelectorAll(".filter-chip").forEach((c) => {
     document.querySelectorAll(".filter-chip").forEach((x) => x.classList.remove("active"));
     c.classList.add("active");
     activeFilter = c.dataset.filter;
-    if (typeof renderCategories === 'function') renderCategories();
+    if (typeof window.renderCategories === 'function') window.renderCategories();
   });
 });
 
@@ -1595,7 +1595,7 @@ document.getElementById("clearOrdersBtn").addEventListener("click", () => {
 document.getElementById("productSearchInput")?.addEventListener("input", (e) => {
   const query = e.target.value.toLowerCase().trim();
   if (!query) {
-    renderCategories();
+    window.renderCategories?.();
     return;
   }
 
