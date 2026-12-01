@@ -2,6 +2,48 @@
   // Debug logging disabled in production
 };
 
+// ============================================
+// DIAGNOSTIC LOGGING SYSTEM
+// ============================================
+window.__APP_LOGS__ = [];
+window.__APP_ERRORS__ = [];
+const MAX_LOGS = 100;
+
+window.__diagnosticLog = (level, msg, data) => {
+  const entry = { level, msg, data, timestamp: new Date().toISOString() };
+  window.__APP_LOGS__.push(entry);
+  if (window.__APP_LOGS__.length > MAX_LOGS) window.__APP_LOGS__.shift();
+  if (level === 'error') window.__APP_ERRORS__.push(entry);
+  console.log(`[${level.toUpperCase()}] ${msg}`, data || '');
+};
+
+window.dumpDiag = () => {
+  console.group("🔍 DIAGNOSTIC DUMP");
+  console.log("switchScreen:", typeof window.switchScreen);
+  console.log("renderCategories:", typeof window.renderCategories);
+  console.log("CATEGORIES count:", window.CATEGORIES?.length || 0);
+  console.log("PACKAGES count:", window.PACKAGES?.length || 0);
+  console.log("GIFTS_FEED count:", window.GIFTS_FEED?.length || 0);
+  console.log("\n📋 Recent Logs:");
+  window.__APP_LOGS__.slice(-10).forEach(l => console.log(`  [${l.timestamp}] ${l.level}: ${l.msg}`, l.data || ''));
+  console.log("\n⚠️ Errors:");
+  if (window.__APP_ERRORS__.length === 0) {
+    console.log("  No errors recorded");
+  } else {
+    window.__APP_ERRORS__.slice(-10).forEach(l => console.log(`  [${l.timestamp}] ${l.msg}`, l.data || ''));
+  }
+  console.groupEnd();
+};
+
+// Intercept unhandled errors
+window.addEventListener("error", (event) => {
+  window.__diagnosticLog('error', `Unhandled error: ${event.message}`, { file: event.filename, line: event.lineno, col: event.colno });
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  window.__diagnosticLog('error', `Unhandled rejection: ${event.reason}`, {});
+});
+
 // Start logging immediately
 // setTimeout(() => window.debugLog("🚀 App starting..."), 100);
 // window.debugLog("✓ catalog.js and DOM ready");
@@ -168,7 +210,11 @@ async function initGiftsFeed() {
     window.GIFTS_FEED = [];
   }
 }
-initGiftsFeed().catch(e => console.error("initGiftsFeed error:", e));
+
+// Initialize gifts feed with error handling
+(async () => {
+  try { await initGiftsFeed(); } catch (e) { console.error("initGiftsFeed error:", e); }
+})();
 
 // Build NFT collections and CATEGORIES from catalog data
 window.CATEGORIES = [
@@ -506,6 +552,7 @@ if (confirmThemeBtn) {
 }
 
 function switchScreen(viewName, title, sub, markImg = null) {
+  window.__diagnosticLog('info', 'switchScreen called', { viewName, title });
   currentView = viewName;
   document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
   document.getElementById(`screen-${viewName}`)?.classList.add("active");
@@ -631,9 +678,11 @@ document.querySelectorAll(".filter-chip").forEach((c) => {
 });
 
 function renderCategories() {
+  window.__diagnosticLog('info', 'renderCategories called', { categoriesCount: window.CATEGORIES?.length || 0 });
   console.log("🎯 renderCategories called, window.CATEGORIES:", window.CATEGORIES?.length || 0, "items");
   const grid = document.getElementById("categoriesGrid");
   if (!grid) {
+    window.__diagnosticLog('error', 'categoriesGrid not found');
     console.error("❌ categoriesGrid not found");
     return;
   }
@@ -2216,6 +2265,7 @@ document.getElementById("payWithCryptoBtn").addEventListener("click", async () =
 // Initialize when DOM is ready
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
+    window.__diagnosticLog('info', 'DOMContentLoaded fired');
     if (typeof window.applyTheme === 'function') window.applyTheme(typeof currentTheme !== 'undefined' ? currentTheme : undefined, false);
     if (typeof setRubBalance === 'function') setRubBalance(typeof rubBalance !== 'undefined' ? rubBalance : 0, false);
     if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
@@ -2233,8 +2283,9 @@ if (document.readyState === "loading") {
     document.querySelectorAll(".dock-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         try {
-          haptic("light");
           const tab = btn.dataset.tab;
+          window.__diagnosticLog('info', 'dock-btn clicked', { tab });
+          haptic("light");
           if (tab === "hub") { if (typeof window.switchScreen === 'function') window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
           if (tab === "orders") {
             try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
