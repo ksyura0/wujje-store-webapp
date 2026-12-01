@@ -2212,61 +2212,115 @@ document.getElementById("payWithCryptoBtn").addEventListener("click", async () =
   }
 });
 
-if (typeof window.applyTheme === 'function') window.applyTheme(typeof currentTheme !== 'undefined' ? currentTheme : undefined, false);
-if (typeof setRubBalance === 'function') setRubBalance(typeof rubBalance !== 'undefined' ? rubBalance : 0, false);
-if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
-if (typeof updateHubQuote === 'function') updateHubQuote();
-if (typeof renderRecentUsers === 'function') renderRecentUsers();
-// Ensure PACKAGES have TON conversion
-window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
-activeFilter = "all";
-if (typeof window.renderCategories === 'function') window.renderCategories();
-if (typeof renderPackages === 'function') renderPackages();
-if (typeof syncBalance === 'function') syncBalance();
-if (typeof syncReferralInfo === 'function') syncReferralInfo();
-if (typeof window.switchScreen === 'function') { try { window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
+// Initialize when DOM is ready
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => {
+    if (typeof window.applyTheme === 'function') window.applyTheme(typeof currentTheme !== 'undefined' ? currentTheme : undefined, false);
+    if (typeof setRubBalance === 'function') setRubBalance(typeof rubBalance !== 'undefined' ? rubBalance : 0, false);
+    if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
+    if (typeof updateHubQuote === 'function') updateHubQuote();
+    if (typeof renderRecentUsers === 'function') renderRecentUsers();
+    window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
+    activeFilter = "all";
+    if (typeof window.renderCategories === 'function') window.renderCategories();
+    if (typeof renderPackages === 'function') renderPackages();
+    if (typeof syncBalance === 'function') syncBalance();
+    if (typeof syncReferralInfo === 'function') syncReferralInfo();
+    if (typeof window.switchScreen === 'function') { try { window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
-// Bind dock-btn click handlers AFTER all functions are defined and DOM ready
-document.querySelectorAll(".dock-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    try {
-      haptic("light");
-      const tab = btn.dataset.tab;
-      if (tab === "hub") { if (typeof window.switchScreen === 'function') window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
-      if (tab === "orders") {
-        try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
-        if (typeof window.switchScreen === 'function') window.switchScreen("orders", "Мои заказы", "История покупок");
+    // Bind dock-btn click handlers
+    document.querySelectorAll(".dock-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        try {
+          haptic("light");
+          const tab = btn.dataset.tab;
+          if (tab === "hub") { if (typeof window.switchScreen === 'function') window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
+          if (tab === "orders") {
+            try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
+            if (typeof window.switchScreen === 'function') window.switchScreen("orders", "Мои заказы", "История покупок");
+          }
+          if (tab === "profile") {
+            try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) { console.error("renderProfile error:", e); }
+            try { if (typeof syncReferralInfo === 'function') syncReferralInfo(); } catch (e) { console.error("syncReferralInfo error:", e); }
+            if (typeof window.switchScreen === 'function') window.switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
+          }
+          if (tab === "faq") { if (typeof window.switchScreen === 'function') window.switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
+        } catch (e) {
+          console.error("dock-btn handler error:", e);
+        }
+      });
+    });
+
+    // Hide preloader
+    setTimeout(() => {
+      const loader = document.getElementById("appLoader");
+      if (loader) loader.classList.add("hidden");
+    }, 350);
+
+    setTimeout(() => {
+      const loader = document.getElementById("appLoader");
+      if (loader) {
+        loader.style.opacity = "0";
+        loader.style.pointerEvents = "none";
       }
-      if (tab === "profile") {
-        try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) { console.error("renderProfile error:", e); }
-        try { if (typeof syncReferralInfo === 'function') syncReferralInfo(); } catch (e) { console.error("syncReferralInfo error:", e); }
-        if (typeof window.switchScreen === 'function') window.switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
-      }
-      if (tab === "faq") { if (typeof window.switchScreen === 'function') window.switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
-    } catch (e) {
-      console.error("dock-btn handler error:", e);
-    }
+    }, 1500);
+
+    console.log("🚀 DOMContentLoaded: app.js fully initialized");
   });
-});
+} else {
+  // DOM already loaded
+  if (typeof window.applyTheme === 'function') window.applyTheme(typeof currentTheme !== 'undefined' ? currentTheme : undefined, false);
+  if (typeof setRubBalance === 'function') setRubBalance(typeof rubBalance !== 'undefined' ? rubBalance : 0, false);
+  if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
+  if (typeof updateHubQuote === 'function') updateHubQuote();
+  if (typeof renderRecentUsers === 'function') renderRecentUsers();
+  window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
+  activeFilter = "all";
+  if (typeof window.renderCategories === 'function') window.renderCategories();
+  if (typeof renderPackages === 'function') renderPackages();
+  if (typeof syncBalance === 'function') syncBalance();
+  if (typeof syncReferralInfo === 'function') syncReferralInfo();
+  if (typeof window.switchScreen === 'function') { try { window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
-// Hide preloader after 350ms
-setTimeout(() => {
-  const loader = document.getElementById("appLoader");
-  if (loader) {
-    loader.classList.add("hidden");
-  }
-}, 350);
+  document.querySelectorAll(".dock-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      try {
+        haptic("light");
+        const tab = btn.dataset.tab;
+        if (tab === "hub") { if (typeof window.switchScreen === 'function') window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
+        if (tab === "orders") {
+          try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
+          if (typeof window.switchScreen === 'function') window.switchScreen("orders", "Мои заказы", "История покупок");
+        }
+        if (tab === "profile") {
+          try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) { console.error("renderProfile error:", e); }
+          try { if (typeof syncReferralInfo === 'function') syncReferralInfo(); } catch (e) { console.error("syncReferralInfo error:", e); }
+          if (typeof window.switchScreen === 'function') window.switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
+        }
+        if (tab === "faq") { if (typeof window.switchScreen === 'function') window.switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
+      } catch (e) {
+        console.error("dock-btn handler error:", e);
+      }
+    });
+  });
 
-// Fallback: force hide preloader after 1500ms even if network is slow
-setTimeout(() => {
-  const loader = document.getElementById("appLoader");
-  if (loader) {
-    loader.style.opacity = "0";
-    loader.style.pointerEvents = "none";
-  }
-}, 1500);
+  setTimeout(() => {
+    const loader = document.getElementById("appLoader");
+    if (loader) loader.classList.add("hidden");
+  }, 350);
 
-// Emergency: hide preloader on any error
+  setTimeout(() => {
+    const loader = document.getElementById("appLoader");
+    if (loader) {
+      loader.style.opacity = "0";
+      loader.style.pointerEvents = "none";
+    }
+  }, 1500);
+
+  console.log("🚀 Document already loaded: app.js fully initialized");
+}
+
+// Error handler
 window.addEventListener("error", () => {
   const loader = document.getElementById("appLoader");
   if (loader) {
@@ -2275,13 +2329,5 @@ window.addEventListener("error", () => {
   }
 });
 
+// Sync balance periodically
 setInterval(() => { if (document.visibilityState === "visible") syncBalance(); }, 5000);
-
-// Ensure initialization completes on DOM ready
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => {
-    console.log("🚀 DOMContentLoaded: app.js fully initialized, renderCategories called");
-  });
-} else {
-  console.log("🚀 Document already loaded: app.js fully initialized, renderCategories called");
-}
