@@ -218,7 +218,13 @@ async function initGiftsFeed() {
 
 // Initialize gifts feed with error handling
 (async () => {
-  try { await initGiftsFeed(); } catch (e) { console.error("initGiftsFeed error:", e); }
+  try {
+    await initGiftsFeed();
+    // Re-render categories after GIFTS_FEED is loaded to update badge
+    if (typeof window.renderCategories === 'function') {
+      window.renderCategories();
+    }
+  } catch (e) { console.error("initGiftsFeed error:", e); }
 })();
 
 // Build NFT collections and CATEGORIES from catalog data
@@ -233,7 +239,7 @@ window.CATEGORIES = [
     ]
   },
   {
-    id: "nft_gifts", group: "nft", img: "./icons/nft.png", emoji: "🎁",
+    id: "nft_gifts", group: "nft", img: "./icons/appstore.png", emoji: "🎁",
     title: "NFT подарки", desc: "Простая лента подарков",
     get fromText() { const prices = window.GIFTS_FEED?.map(g => g.priceRub) || []; return prices.length > 0 ? `От ${fmt(Math.min(...prices))} ₽` : "От 150 ₽"; },
     get badge() { return `${window.GIFTS_FEED?.length || 0} в наличии`; },
@@ -269,7 +275,7 @@ window.CATEGORIES = [
     ]
   },
   {
-    id: "minecraft", group: "games", img: "./icons/minecraft.png", emoji: "⛏️",
+    id: "minecraft", group: "games", img: "./icons/steam.png", emoji: "⛏️",
     title: "Minecraft", desc: "Лицензии, Realms и монеты", fromText: "От 290 ₽", badge: "В наличии",
     items: [
       { id: "mc_key", title: "Minecraft Java & Bedrock", sub: "Лицензионный ключ · В наличии", priceText: "1 890 ₽", rub: 1890, tag: "В наличии", inputLabel: "Email", inputPlaceholder: "player@example.com", allowSelf: true, action: "openProduct" },
@@ -279,7 +285,7 @@ window.CATEGORIES = [
     ]
   },
   {
-    id: "xbox", group: "games", img: "./icons/xbox.png", emoji: "🎮",
+    id: "xbox", group: "games", img: "./icons/steam.png", emoji: "🎮",
     title: "Xbox Game Pass", desc: "Полная линейка подписок", fromText: "От 290 ₽", badge: "В наличии",
     items: [
       { id: "gp_core_1m", title: "Game Pass Core (1 мес)", sub: "Xbox Cloud Gaming · В наличии", priceText: "290 ₽", rub: 290, tag: "В наличии", inputLabel: "Email Microsoft", inputPlaceholder: "user@example.com", allowSelf: true, action: "openProduct" },
@@ -289,7 +295,7 @@ window.CATEGORIES = [
     ]
   },
   {
-    id: "ai", group: "subs", img: "./icons/ai.png", emoji: "🤖",
+    id: "ai", group: "subs", img: "./icons/appstore.png", emoji: "🤖",
     title: "Нейросети и AI", desc: "ChatGPT, Claude, Midjourney", fromText: "От 290 ₽", badge: "В наличии",
     items: [
       { id: "ai_chatgpt", title: "ChatGPT Plus (1 мес)", sub: "Доступ к GPT-4 · В наличии", priceText: "290 ₽", rub: 290, tag: "В наличии", inputLabel: "Email OpenAI", inputPlaceholder: "user@example.com", allowSelf: true, action: "openProduct" },
@@ -708,7 +714,7 @@ function renderCategories() {
     card.innerHTML = `
       <div>
         <div class="cat-top">
-          <div class="cat-icon"><img src="${cat.img}" alt="${cat.title}" onerror="this.parentElement.textContent='${cat.emoji}'"></div>
+          <div class="cat-icon"><img src="${cat.img}" alt="${cat.title}" class="cat-icon-img" data-emoji="${cat.emoji}"></div>
           <span class="tag-pill">${cat.badge}</span>
         </div>
         <div class="cat-name">${cat.title}</div>
@@ -718,6 +724,13 @@ function renderCategories() {
         <span class="cat-from">${cat.fromText}</span>
       </div>
     `;
+    // Add error handler for category icon
+    const img = card.querySelector(".cat-icon-img");
+    if (img) {
+      img.onerror = function() {
+        this.parentElement.textContent = this.dataset.emoji || "🎁";
+      };
+    }
     card.addEventListener("click", () => {
       haptic("light");
       if (cat.action === "openGiftsFeed") { activeCategory = cat; openGiftsFeed(); }
@@ -741,14 +754,14 @@ function renderGiftsFeed(filterText = "") {
   };
 
   grid.innerHTML = filtered.map((gift, idx) => {
-    const fallback = getFallbackImage();
     const displayPrice = `${fmt(gift.priceRub)} ₽`;
     const displayTon = gift.priceTon ? `${gift.priceTon} TON` : "—";
+    const imgSrc = gift.img || getFallbackImage();
 
     return `
       <div class="gift-card" data-gift-idx="${idx}">
         <div class="gift-img-wrap" data-gift-idx="${idx}">
-          <img src="${gift.img}" alt="${gift.title}" onerror="this.src='${fallback}';" loading="lazy"/>
+          <img src="${imgSrc}" alt="${gift.title}" class="gift-img" data-fallback="${getFallbackImage()}" loading="lazy"/>
           <button type="button" class="bolt-btn gift-quick-bolt" data-gift-idx="${idx}" title="Быстрая покупка">⚡</button>
         </div>
         <div class="gift-body" data-gift-idx="${idx}">
@@ -767,7 +780,15 @@ function renderGiftsFeed(filterText = "") {
     `;
   }).join("");
 
+  // Add error handlers for gift images
+  grid.querySelectorAll(".gift-img").forEach((img) => {
+    img.onerror = function() {
+      this.src = this.dataset.fallback || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Crect fill='%23333' width='160' height='160' rx='8'/%3E%3Ctext x='50%25' y='50%25' font-size='40' fill='%23999' text-anchor='middle' dominant-baseline='middle'%3E🎁%3C/text%3E%3C/svg%3E`;
+    };
+  });
+
   // Update placeholder
+
   if (giftsSearchInput) {
     giftsSearchInput.placeholder = `Поиск по подаркам и моделям (${window.GIFTS_FEED.length})...`;
   }
@@ -803,7 +824,7 @@ if (giftsSearchInput) {
 function openGiftsFeed() {
   if (giftsSearchInput) giftsSearchInput.value = "";
   renderGiftsFeed("");
-  switchScreen("nft-list", "NFT подарки", "Поиск и покупка ⚡", "./icons/nft.png");
+  switchScreen("nft-list", "NFT подарки", "Поиск и покупка ⚡", "./icons/appstore.png");
 }
 
 // Gift detail modal
@@ -947,7 +968,7 @@ function openNftModels(col) {
     }
   });
 
-  switchScreen("nft-models", col.title, "Характеристики и модели", "./icons/nft.png");
+  switchScreen("nft-models", col.title, "Характеристики и модели", "./icons/appstore.png");
 }
 
 function openCategory(cat) {
