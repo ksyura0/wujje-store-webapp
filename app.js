@@ -366,8 +366,22 @@ let lastTonRateFetch = 0;
 let tonRateFetchTimer = null;
 
 let resolveSeq = 0;
-let appliedPromo = (() => { try { return JSON.parse(localStorage.getItem(CONFIG.PROMO_KEY) || "null"); } catch { return null; } })();
+let appliedPromo = null; // Will be loaded after userId is available
 let referralStats = { total_refs: 0, verified_refs: 0, earned_rub: 0, claimed_rub: 0, available_rub: 0 };
+
+// Helper: Load appliedPromo from localStorage (called after userId is available)
+function loadAppliedPromoFromStorage() {
+  const userId = tg?.initDataUnsafe?.user?.id;
+  if (!userId) return;
+
+  try {
+    const promoKey = CONFIG.PROMO_KEY(userId);
+    appliedPromo = STORAGE.getJSON(promoKey, null);
+  } catch (e) {
+    console.error('Failed to load appliedPromo:', e);
+    appliedPromo = null;
+  }
+}
 
 // PART 2B: Sync state tracking
 let isSyncing = false;
@@ -2415,8 +2429,11 @@ document.getElementById("applyPromoBtn").addEventListener("click", async () => {
   st.className = `promo-status ${d?.ok ? "ok" : "err"}`;
 
   if (d?.ok) {
-    appliedPromo = { code, bonus_percent: d.bonus_percent || 10 };
-    STORAGE.setJSON(CONFIG.PROMO_KEY, appliedPromo);
+    const userId = tg?.initDataUnsafe?.user?.id;
+    if (userId) {
+      appliedPromo = { code, bonus_percent: d.bonus_percent || 10 };
+      STORAGE.setJSON(CONFIG.PROMO_KEY(userId), appliedPromo);
+    }
   }
 
   btn.disabled = false;
@@ -2944,6 +2961,9 @@ if (document.readyState === "loading") {
     // PART 2A: Start TON rate auto-fetcher
     startTonRateAutoFetch();
 
+    // Load appliedPromo from localStorage before sync
+    loadAppliedPromoFromStorage();
+
     // PART 2B: Initial full sync on app start
     syncAllData(false);
 
@@ -3000,6 +3020,9 @@ if (document.readyState === "loading") {
 
   // PART 2A: Start TON rate auto-fetcher
   startTonRateAutoFetch();
+
+  // Load appliedPromo from localStorage before sync
+  loadAppliedPromoFromStorage();
 
   // PART 2B: Initial full sync on app start
   syncAllData(false);
