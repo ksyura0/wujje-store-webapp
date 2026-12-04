@@ -374,10 +374,14 @@ let currentView = "hub";
 let activeCategory = null;
 let activeNftCollection = null;
 let activeFilter = "all";
-let rubBalance = Number(localStorage.getItem(CONFIG.BALANCE_KEY) || "0");
+let rubBalance = 0;  // Will be loaded from server in PART 2
 let balanceInitialized = false;
 let resolvedRecipient = null;
 let resolveTimer = null;
+let tonRate = 84;  // PART 2A: Live rate from server with safety spread, fallback to 84
+let lastTonRateFetch = 0;
+let tonRateFetchTimer = null;
+
 let resolveSeq = 0;
 let appliedPromo = (() => { try { return JSON.parse(localStorage.getItem(CONFIG.PROMO_KEY) || "null"); } catch { return null; } })();
 let referralStats = { total_refs: 0, verified_refs: 0, earned_rub: 0, claimed_rub: 0, available_rub: 0 };
@@ -418,6 +422,209 @@ function updateTonBalanceDisplay() {
     balanceEl.textContent = `${tBal.toFixed(4)} TON`;
   } else if (typeof tonConnectUI !== 'undefined' && tonConnectUI.wallet) {
     balanceEl.textContent = "Загрузка...";
+  }
+}
+
+// PART 2A: Fetch live TON rate from server (with spread applied)
+async function fetchTonRate(forceRefresh = false) {
+  const now = Date.now();
+
+  // Use cache if fresh enough and not forcing refresh
+  if (!forceRefresh && lastTonRateFetch && now - lastTonRateFetch < CONFIG.TON_RATE_FETCH_INTERVAL_MS) {
+    return tonRate;
+  }
+
+  try {
+    const rateData = await API.getTonRate();
+    if (rateData?.ok && rateData.rate > 0) {
+      tonRate = rateData.rate;
+      lastTonRateFetch = now;
+
+      // Save with metadata
+      STORAGE.saveTonRate(rateData.rate, {
+        rate_raw: rateData.rate_raw,
+        spread_percent: rateData.spread_percent,
+        last_update: rateData.last_update,
+        source: 'server'
+      });
+
+      window.__diagnosticLog('info', 'TON rate updated', {
+        rate: tonRate,
+        rate_raw: rateData.rate_raw,
+        spread: rateData.spread_percent
+      });
+
+      // Recalculate all TON prices after rate update
+      recalculateTonPrices();
+
+      return tonRate;
+    }
+  } catch (e) {
+    console.warn("Failed to fetch TON rate:", e);
+  }
+
+  // Fallback to cached rate
+  const cached = STORAGE.getTonRate();
+  if (cached) {
+    tonRate = cached;
+    return tonRate;
+  }
+
+  // Last resort: use hardcoded fallback
+  tonRate = CONFIG.TON_RATE_RUB;
+  return tonRate;
+}
+
+// PART 2A: Auto-fetch TON rate every 30 seconds
+function startTonRateAutoFetch() {
+  if (tonRateFetchTimer) return; // Already running
+
+  // Initial fetch
+  fetchTonRate(true);
+
+  // Auto-fetch every 30s
+  tonRateFetchTimer = setInterval(() => {
+    fetchTonRate(true);
+  }, CONFIG.TON_RATE_FETCH_INTERVAL_MS);
+
+  window.__diagnosticLog('info', 'TON rate auto-fetch started', {
+    interval_ms: CONFIG.TON_RATE_FETCH_INTERVAL_MS
+  });
+}
+
+function stopTonRateAutoFetch() {
+  if (tonRateFetchTimer) {
+    clearInterval(tonRateFetchTimer);
+    tonRateFetchTimer = null;
+    window.__diagnosticLog('info', 'TON rate auto-fetch stopped');
+  }
+}
+
+// PART 2A: Recalculate all TON prices after rate changes
+function recalculateTonPrices() {
+  // Recalc packages
+  if (window.PACKAGES) {
+    window.PACKAGES = window.PACKAGES.map((p) => ({
+      ...p,
+      ton: rubToTonSafe(p.rub)
+    }));
+    renderPackages?.();
+  }
+
+  // Recalc categories products
+  if (window.CATEGORIES) {
+    window.CATEGORIES = window.CATEGORIES.map((cat) => ({
+      ...cat,
+      items: cat.items ? cat.items.map((it) =>
+        it.rub ? {
+          ...it,
+          ton: rubToTonSafe(it.rub),
+          subPriceText: it.subPriceText || `${rubToTonSafe(it.rub)} TON`
+        } : it
+      ) : []
+    }));
+    renderCategories?.();
+  }
+
+  // Update checkout modal if open
+  updateCheckoutPrices?.();
+
+  window.__diagnosticLog('info', 'All TON prices recalculated');
+}
+
+// PART 2: Unified data sync - called on app startup and tab switches
+async function syncAllData() {
+  if (!tg?.initData) return;
+
+  try {
+    window.__diagnosticLog('info', 'Syncing all data from server...');
+    const data = await API.syncAll(tg.initData);
+
+    if (!data?.ok) {
+      console.warn("Sync failed:", data?.error);
+      return;
+    }
+
+    const userId = data.user_id;
+
+    // Sync balance
+    if (typeof data.rub_balance === 'number') {
+      rubBalance = data.rub_balance;
+      setRubBalance(rubBalance, false);
+    }
+
+    // Sync orders
+    if (Array.isArray(data.orders)) {
+      const ordersKey = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
+      STORAGE.setJSON(ordersKey, data.orders);
+    }
+
+    // Sync referral info
+    if (data.referral_info) {
+      window.referralInfo = data.referral_info;
+    }
+
+    // Sync applied promos
+    if (Array.isArray(data.applied_promos)) {
+      const promoKey = typeof CONFIG.PROMO_KEY === 'function' ? CONFIG.PROMO_KEY(userId) : CONFIG.PROMO_KEY;
+      STORAGE.setJSON(promoKey, data.applied_promos);
+    }
+
+    // PART 2A: Sync TON rate with metadata
+    if (data.ton_rate && data.ton_rate > 0) {
+      tonRate = data.ton_rate;
+      lastTonRateFetch = Date.now();
+
+      STORAGE.saveTonRate(data.ton_rate, {
+        rate_raw: data.ton_rate_info?.rate,
+        spread_percent: data.ton_rate_info?.spread_percent,
+        last_update: data.ton_rate_info?.last_update,
+        source: 'sync_all'
+      });
+
+      // Recalculate prices immediately
+      recalculateTonPrices();
+    }
+
+    // Recalculate ranks and achievements based on synced data
+    await recalculateRanksAndAchievements(userId);
+
+    window.__diagnosticLog('info', 'All data synced successfully', { userId, balance: rubBalance, tonRate });
+  } catch (e) {
+    console.error("syncAllData error:", e);
+  }
+}
+
+// PART 2: Recalculate ranks and achievements from server data
+async function recalculateRanksAndAchievements(userId) {
+  try {
+    const ordersKey = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
+    const orders = STORAGE.getJSON(ordersKey, []);
+
+    // Calculate stats
+    let totalSpent = 0;
+    let totalStarsBought = 0;
+    let ordersCount = orders.length;
+
+    orders.forEach(order => {
+      if (order.rub) totalSpent += order.rub;
+      if (order.stars) totalStarsBought += order.stars;
+    });
+
+    // Update achievements display
+    const achievements = {
+      "🎯 Первый шаг": ordersCount >= 1,
+      "⭐ Стрелок": totalStarsBought >= 100,
+      "💰 Спонсор": totalSpent >= 50000,
+      "🎟 Промо": (window.referralInfo?.appliedPromos?.length || 0) > 0
+    };
+
+    // Store achievements
+    if (typeof window.updateAchievementsDisplay === 'function') {
+      window.updateAchievementsDisplay(achievements);
+    }
+  } catch (e) {
+    console.error("Error recalculating achievements:", e);
   }
 }
 
@@ -1950,6 +2157,18 @@ function openCheckout({ mode, label, rub, ton, target }) {
   payModal.classList.add("open");
 }
 
+// PART 2A: Helper to update checkout prices dynamically if rate changed
+function updateCheckoutPrices() {
+  if (!currentCheckoutItem) return;
+  const newTon = rubToTonSafe(currentCheckoutItem.rub);
+  currentCheckoutItem.ton = newTon;
+  const tonPriceEl = document.getElementById("payModalTonPrice");
+  if (tonPriceEl) {
+    tonPriceEl.textContent = `${newTon} TON`;
+  }
+}
+
+
 topupMissingBtn.addEventListener("click", () => {
   payModal.classList.remove("open");
   openTopup(Math.max(10, (currentCheckoutItem?.rub || 100) - rubBalance));
@@ -2287,8 +2506,30 @@ document.getElementById("payWithCryptoBtn").addEventListener("click", async () =
     }
 
     const ton = currentCheckoutItem?.ton || 0;
+    const rub = currentCheckoutItem?.rub || 0;
+
     if (ton <= 0) throw new Error("Invalid TON amount");
     if (tonBalance && tonBalance < ton) throw new Error(`Недостаточно TON (нужно ${ton}, имеется ${tonBalance})`);
+
+    // PART 2A: Validate TON price with server before payment
+    st.textContent = "Проверка курса...";
+
+    const validation = await API.validateTonPrice(tg?.initData, rub, ton);
+
+    if (!validation?.ok) {
+      throw new Error("Не удалось проверить курс. Попробуй ещё раз.");
+    }
+
+    if (!validation.valid) {
+      // Price changed too much - recalculate and show new price
+      const newTon = validation.current_ton_amount.toFixed(2);
+      const variance = validation.variance_percent.toFixed(1);
+
+      throw new Error(
+        `Курс TON изменился (${variance}%). ` +
+        `Новая цена: ${newTon} TON. Пожалуйста, обнови страницу.`
+      );
+    }
 
     const orderId = `ton_${Date.now()}`;
     checkDuplicatePayment(orderId);
@@ -2339,6 +2580,10 @@ if (document.readyState === "loading") {
     if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
     if (typeof updateHubQuote === 'function') updateHubQuote();
     if (typeof renderRecentUsers === 'function') renderRecentUsers();
+
+    // PART 2A: Start TON rate auto-fetcher
+    startTonRateAutoFetch();
+
     window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
     activeFilter = "all";
     if (typeof window.renderCategories === 'function') window.renderCategories();
@@ -2394,6 +2639,10 @@ if (document.readyState === "loading") {
   if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
   if (typeof updateHubQuote === 'function') updateHubQuote();
   if (typeof renderRecentUsers === 'function') renderRecentUsers();
+
+  // PART 2A: Start TON rate auto-fetcher
+  startTonRateAutoFetch();
+
   window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
   activeFilter = "all";
   if (typeof window.renderCategories === 'function') window.renderCategories();

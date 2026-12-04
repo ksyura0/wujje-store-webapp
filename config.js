@@ -4,8 +4,8 @@
  */
 
 const CONFIG = {
-  // Rate and Markup
-  TON_RATE_RUB: 84,
+  // Rate and Markup (deprecated - now fetched live from server)
+  TON_RATE_RUB: 84,  // Fallback only
   SAFE_MARKUP: 1.12,
 
   // API Configuration
@@ -16,12 +16,19 @@ const CONFIG = {
   RECEIVER_WALLET: "UQACI8bEF66IOMZr7mNEsxR3dQi-eEp29G2fH18Wrr03gmxp",
   MANIFEST_URL: "https://ksyura0.github.io/wujje-store-webapp/tonconnect-manifest.json",
 
-  // Storage Keys (localStorage)
-  ORDERS_KEY: "wujje_orders_history_v1",
-  RECENT_KEY: "wujje_recent_usernames_v1",
-  PROMO_KEY: "wujje_applied_promo_v1",
+  // PART 2A: TON Rate Settings
+  TON_RATE_FETCH_INTERVAL_MS: 30000,  // Fetch every 30s
+  TON_RATE_CACHE_TTL_MS: 90000,       // Cache valid for 90s
+  TON_RATE_MAX_VARIANCE_PERCENT: 5,   // Max allowed price variance at checkout
+
+  // Storage Keys (localStorage) - PART 2: now user-scoped
+  ORDERS_KEY: (userId) => `wujje_orders_${userId}_v2`,
+  RECENT_KEY: (userId) => `wujje_recent_${userId}_v2`,
+  PROMO_KEY: (userId) => `wujje_promo_${userId}_v2`,
   THEME_KEY: "wujje_theme_v1",
-  BALANCE_KEY: "wujje_rub_balance"
+  BALANCE_KEY: (userId) => `wujje_balance_${userId}_v2`,
+  TON_RATE_KEY: "wujje_ton_rate_live",
+  LAST_SYNC_KEY: (userId) => `wujje_sync_${userId}`
 };
 
 /**
@@ -72,7 +79,7 @@ const VALIDATORS = {
 };
 
 /**
- * API Helper
+ * API Helper - PART 2: Added live TON rate sync & unified data sync
  */
 const API = {
   /**
@@ -115,6 +122,43 @@ const API = {
   async syncBalance(initData) {
     if (!initData) return null;
     return await this.call("/api/balance", { initData });
+  },
+
+  /**
+   * PART 2: Get live TON rate
+   */
+  async getTonRate() {
+    try {
+      const response = await fetch(`${CONFIG.API_BASE}/api/ton_rate`);
+      if (response.ok) {
+        const data = await response.json();
+        return data;
+      }
+      return null;
+    } catch (error) {
+      return null;
+    }
+  },
+
+  /**
+   * PART 2: Unified sync - balance, orders, referral, TON rate
+   */
+  async syncAll(initData) {
+    if (!initData) return null;
+    return await this.call("/api/sync_all", { initData });
+  },
+
+  /**
+   * PART 2: Validate TON price at checkout
+   */
+  async validateTonPrice(initData, amountRub, clientQuotedTon) {
+    if (!initData) return null;
+    return await this.call("/api/validate_ton_price", {
+      initData,
+      amount_rub: amountRub,
+      client_quoted_ton: clientQuotedTon,
+      max_variance_percent: 5
+    });
   },
 
   /**
@@ -170,14 +214,12 @@ const API = {
       const tg = window.Telegram?.WebApp;
       const initData = tg?.initData || "";
 
-      // Build URL with initData as query param if available
       let url = `${CONFIG.API_BASE}/api/gifts`;
       if (initData) {
         url += `?initData=${encodeURIComponent(initData)}`;
       }
 
       const headers = { method: "GET" };
-      // Add Telegram auth header
       if (initData) {
         headers["X-Telegram-Init-Data"] = initData;
       }
@@ -216,9 +258,27 @@ const API = {
 };
 
 /**
- * Storage Helper
+ * Storage Helper - PART 2: User-scoped keys to prevent cross-account data leaks
  */
 const STORAGE = {
+  /**
+   * Get user ID for scoped storage
+   */
+  getUserId() {
+    try {
+      const tg = window.Telegram?.WebApp;
+      if (tg?.initData) {
+        const params = new URLSearchParams(tg.initData);
+        const userJson = params.get('user');
+        if (userJson) {
+          const user = JSON.parse(userJson);
+          return user.id;
+        }
+      }
+    } catch (e) {}
+    return 'anonymous';
+  },
+
   /**
    * Safe JSON parse from localStorage
    */
@@ -247,16 +307,20 @@ const STORAGE = {
    * Get orders list
    */
   getOrders() {
-    return this.getJSON(CONFIG.ORDERS_KEY, []);
+    const userId = this.getUserId();
+    const key = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
+    return this.getJSON(key, []);
   },
 
   /**
    * Save order
    */
   saveOrder(order) {
+    const userId = this.getUserId();
+    const key = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
     const list = this.getOrders();
     list.unshift(order);
-    return this.setJSON(CONFIG.ORDERS_KEY, list.slice(0, 50));
+    return this.setJSON(key, list.slice(0, 50));
   },
 
   /**
@@ -264,7 +328,9 @@ const STORAGE = {
    */
   clearOrders() {
     try {
-      localStorage.removeItem(CONFIG.ORDERS_KEY);
+      const userId = this.getUserId();
+      const key = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
+      localStorage.removeItem(key);
       return true;
     } catch (error) {
       return false;
@@ -275,7 +341,9 @@ const STORAGE = {
    * Get recent usernames
    */
   getRecentUsers() {
-    return this.getJSON(CONFIG.RECENT_KEY, []);
+    const userId = this.getUserId();
+    const key = typeof CONFIG.RECENT_KEY === 'function' ? CONFIG.RECENT_KEY(userId) : CONFIG.RECENT_KEY;
+    return this.getJSON(key, []);
   },
 
   /**
@@ -283,10 +351,47 @@ const STORAGE = {
    */
   saveRecentUser(username) {
     if (!VALIDATORS.isValidUsername(username)) return false;
+    const userId = this.getUserId();
+    const key = typeof CONFIG.RECENT_KEY === 'function' ? CONFIG.RECENT_KEY(userId) : CONFIG.RECENT_KEY;
     const list = this.getRecentUsers()
       .filter(u => u.toLowerCase() !== username.toLowerCase());
     list.unshift(username);
-    return this.setJSON(CONFIG.RECENT_KEY, list.slice(0, 4));
+    return this.setJSON(key, list.slice(0, 4));
+  },
+
+  /**
+   * PART 2A: Save TON rate with metadata
+   */
+  saveTonRate(rate, metadata = {}) {
+    return this.setJSON(CONFIG.TON_RATE_KEY, {
+      rate,
+      rate_raw: metadata.rate_raw || rate,
+      spread_percent: metadata.spread_percent || 0,
+      timestamp: Date.now(),
+      last_update: metadata.last_update || new Date().toISOString(),
+      source: metadata.source || 'server'
+    });
+  },
+
+  /**
+   * PART 2A: Get cached TON rate (checks TTL)
+   */
+  getTonRate() {
+    const cached = this.getJSON(CONFIG.TON_RATE_KEY, null);
+    if (cached && cached.timestamp) {
+      const age = Date.now() - cached.timestamp;
+      if (age < CONFIG.TON_RATE_CACHE_TTL_MS) {
+        return cached.rate;
+      }
+    }
+    return null;
+  },
+
+  /**
+   * PART 2A: Get full TON rate info (rate + metadata)
+   */
+  getTonRateInfo() {
+    return this.getJSON(CONFIG.TON_RATE_KEY, null);
   }
 };
 
@@ -297,3 +402,4 @@ if (typeof window !== "undefined") {
   window.API = API;
   window.STORAGE = STORAGE;
 }
+
