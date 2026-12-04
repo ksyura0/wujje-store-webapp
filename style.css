@@ -430,6 +430,25 @@ body {
   padding: 5px 10px; border-radius: 9px; border: 1px solid var(--border);
   background: var(--field); color: var(--price); font-size: 11.5px; font-weight: 700; cursor: pointer;
 }
+
+/* PART 3: Recipient toggle switch */
+.recipient-toggle {
+  display: flex; gap: 6px; padding: 4px; border-radius: 12px;
+  background: var(--field); border: 1px solid var(--border); margin-bottom: 14px;
+}
+.recipient-toggle-btn {
+  flex: 1; padding: 9px 12px; border: none; border-radius: 9px;
+  background: transparent; color: var(--muted); font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: all 220ms ease;
+}
+.recipient-toggle-btn.active {
+  background: var(--accent); color: var(--on-accent);
+  box-shadow: 0 4px 12px var(--accent-glow);
+}
+.recipient-toggle-btn:hover:not(.active) {
+  background: var(--glass); color: var(--text);
+}
+
 .input {
   width: 100%; padding: 12px 14px; border-radius: 14px;
   border: 1px solid var(--border); background: var(--field);
@@ -453,7 +472,36 @@ body {
 .recent-chip {
   padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--field); color: var(--muted); font-size: 11.5px; font-weight: 700; cursor: pointer;
+  transition: all 200ms ease;
 }
+.recent-chip:hover {
+  background: var(--glass-strong); border-color: var(--accent); color: var(--accent);
+  transform: translateY(-1px);
+}
+/* PART 3: Recent recipient cards */
+.recent-recipient-card {
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--field); cursor: pointer; transition: all 220ms ease;
+  display: flex; align-items: center; gap: 10px;
+}
+.recent-recipient-card:hover {
+  background: var(--glass-strong); border-color: var(--accent); transform: translateY(-2px);
+  box-shadow: 0 6px 16px var(--accent-glow);
+}
+.recent-recipient-avatar {
+  width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft);
+  display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900;
+  flex-shrink: 0; border: 1px solid var(--border-strong);
+}
+.recent-recipient-info { flex: 1; min-width: 0; }
+.recent-recipient-name { font-size: 13px; font-weight: 700; color: var(--text); }
+.recent-recipient-handle { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-recipient-type {
+  padding: 3px 7px; border-radius: 6px; background: var(--accent-soft);
+  color: var(--accent); font-size: 10px; font-weight: 800; text-transform: uppercase;
+  flex-shrink: 0;
+}
+
 .user-preview {
   margin-top: 10px; padding: 10px 12px; border-radius: 14px;
   border: 1px solid var(--border); background: var(--field);
@@ -754,4 +802,115 @@ html[data-theme] { transition: --bg 400ms ease, --accent 400ms ease; }
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* PART 3: Enhanced order cards with repeat button and delivery details */
+.order-card {
+  padding: 14px; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--field); margin-bottom: 10px;
+}
+.order-card-header {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  margin-bottom: 10px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.order-card-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.order-card-id { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.order-card-price {
+  text-align: right; font-size: 14px; font-weight: 800; color: var(--price);
+}
+.order-card-status {
+  display: inline-block; padding: 3px 8px; border-radius: 6px;
+  font-size: 11px; font-weight: 800; margin-top: 4px;
+}
+.order-card-status.paid { background: var(--green-bg); color: var(--green); }
+.order-card-status.pending { background: var(--gold-bg); color: var(--gold); }
+.order-card-status.cancelled { background: var(--red-bg); color: var(--red); }
+.order-card-body {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;
+}
+.order-card-row {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px;
+}
+.order-card-label { color: var(--muted); }
+.order-card-value { color: var(--text); font-weight: 600; text-align: right; flex: 1; margin-left: 12px; }
+.order-card-actions {
+  display: flex; gap: 6px; margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.order-action-btn {
+  flex: 1; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--glass); color: var(--text); font-size: 12px; font-weight: 700;
+  cursor: pointer; transition: all 200ms ease;
+}
+.order-action-btn:hover {
+  background: var(--glass-strong); border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.order-action-btn.primary {
+  background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+}
+.order-action-btn.primary:hover {
+  box-shadow: 0 6px 16px var(--accent-glow);
+}
+.order-delivery-proof {
+  margin-top: 10px; padding: 10px; border-radius: 10px;
+  background: var(--green-bg); border: 1px solid var(--green-border);
+}
+.order-delivery-proof-title {
+  font-size: 11px; color: var(--green); font-weight: 800;
+  text-transform: uppercase; margin-bottom: 6px;
+}
+.order-delivery-proof-text {
+  font-size: 12px; color: var(--text); font-weight: 600;
+  word-break: break-word;
+}
+
+/* PART 3: Recipient toggle switch */
+.recipient-toggle {
+  display: flex; gap: 8px;
+}
+.recipient-toggle-btn {
+  flex: 1; padding: 10px 16px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--glass);
+  color: var(--muted); font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: all 200ms ease;
+}
+.recipient-toggle-btn.active {
+  background: var(--accent); color: var(--on-accent);
+  border-color: var(--accent); box-shadow: 0 4px 12px var(--accent-glow);
+}
+
+/* PART 3: Enhanced recipient cards */
+.recent-recipient-card {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid var(--border);
+  background: var(--glass); margin-bottom: 8px; cursor: pointer;
+  transition: all 200ms ease;
+}
+.recent-recipient-card:hover {
+  background: var(--glass-strong); border-color: var(--accent);
+  transform: translateX(4px);
+}
+.recent-recipient-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800;
+}
+.recent-recipient-info {
+  flex: 1; min-width: 0;
+}
+.recent-recipient-name {
+  font-size: 13px; font-weight: 700; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.recent-recipient-handle {
+  font-size: 11px; color: var(--muted); margin-top: 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.recent-recipient-type {
+  font-size: 11px; color: var(--accent); font-weight: 800;
+  padding: 3px 8px; border-radius: 6px; background: var(--accent-bg);
 }

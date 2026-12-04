@@ -344,25 +344,51 @@ const STORAGE = {
   },
 
   /**
-   * Get recent usernames
+   * PART 3: Get recent recipients with metadata
    */
-  getRecentUsers() {
+  getRecentRecipients() {
     const userId = this.getUserId();
     const key = typeof CONFIG.RECENT_KEY === 'function' ? CONFIG.RECENT_KEY(userId) : CONFIG.RECENT_KEY;
     return this.getJSON(key, []);
   },
 
   /**
-   * Add to recent usernames
+   * PART 3: Save recipient with metadata
+   * @param {object} recipient - { username, type: 'telegram'|'steam'|'roblox', displayName?, avatarUrl? }
+   */
+  saveRecentRecipient(recipient) {
+    if (!recipient || !recipient.username) return false;
+    const userId = this.getUserId();
+    const key = typeof CONFIG.RECENT_KEY === 'function' ? CONFIG.RECENT_KEY(userId) : CONFIG.RECENT_KEY;
+
+    const list = this.getRecentRecipients()
+      .filter(r => r.username.toLowerCase() !== recipient.username.toLowerCase());
+
+    list.unshift({
+      username: recipient.username,
+      type: recipient.type || 'telegram',
+      displayName: recipient.displayName || recipient.username,
+      avatarUrl: recipient.avatarUrl || null,
+      timestamp: Date.now()
+    });
+
+    return this.setJSON(key, list.slice(0, 6)); // Store top 6 recipients
+  },
+
+  /**
+   * PART 3: Legacy support - Get recent usernames (plain strings for backward compat)
+   */
+  getRecentUsers() {
+    const recipients = this.getRecentRecipients();
+    return recipients.map(r => r.username || r);
+  },
+
+  /**
+   * PART 3: Legacy support - Save username (converts to new format)
    */
   saveRecentUser(username) {
     if (!VALIDATORS.isValidUsername(username)) return false;
-    const userId = this.getUserId();
-    const key = typeof CONFIG.RECENT_KEY === 'function' ? CONFIG.RECENT_KEY(userId) : CONFIG.RECENT_KEY;
-    const list = this.getRecentUsers()
-      .filter(u => u.toLowerCase() !== username.toLowerCase());
-    list.unshift(username);
-    return this.setJSON(key, list.slice(0, 4));
+    return this.saveRecentRecipient({ username, type: 'telegram' });
   },
 
   /**

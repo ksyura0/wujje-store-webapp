@@ -176,11 +176,19 @@
     </section>
 
     <section id="screen-stars" class="screen">
+      <!-- PART 3: Recipient toggle switch -->
+      <div class="glass-card">
+        <div class="field-label" style="margin-bottom: 8px;">Кому отправить Stars?</div>
+        <div class="recipient-toggle">
+          <button id="recipientToggleSelf" class="recipient-toggle-btn active" type="button">👤 Себе</button>
+          <button id="recipientToggleFriend" class="recipient-toggle-btn" type="button">👥 Другу</button>
+        </div>
+      </div>
+
       <div class="glass-card">
         <div class="field-top">
-          <label class="field-label" for="targetUsername">Кому отправить Stars (@username)</label>
+          <label class="field-label" for="targetUsername">Telegram получателя (@username)</label>
           <div style="display:flex; gap:6px;">
-            <button id="fillSelfBtn" class="mini-btn" type="button">Себе</button>
             <button id="clearUsernameBtn" class="mini-btn" type="button">Очистить</button>
           </div>
         </div>

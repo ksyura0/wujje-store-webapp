@@ -839,8 +839,12 @@ function switchScreen(viewName, title, sub, markImg = null) {
 
   const mark = document.getElementById("brandMark");
   if (mark) mark.textContent = "WS";
-  document.getElementById("headerTitle").textContent = title;
-  document.getElementById("headerSub").textContent = sub;
+
+  const headerTitle = document.getElementById("headerTitle");
+  if (headerTitle) headerTitle.textContent = title;
+
+  const headerSub = document.getElementById("headerSub");
+  if (headerSub) headerSub.textContent = sub;
 
   const isSub = !["hub", "orders", "profile", "faq"].includes(viewName);
   document.getElementById("backBtn")?.classList.toggle("visible", isSub);
@@ -1177,8 +1181,12 @@ function openGiftDetail(gift) {
 
 function openNftModels(col) {
   activeNftCollection = col;
-  document.getElementById("nftColTitle").textContent = col.title;
-  document.getElementById("nftColFloorInfo").textContent = `Базовый флор: ${fmt(col.floorRub)} ₽ (${col.floorTon} TON) · Редкие модели дороже`;
+
+  const nftColTitle = document.getElementById("nftColTitle");
+  if (nftColTitle) nftColTitle.textContent = col.title;
+
+  const nftColFloorInfo = document.getElementById("nftColFloorInfo");
+  if (nftColFloorInfo) nftColFloorInfo.textContent = `Базовый флор: ${fmt(col.floorRub)} ₽ (${col.floorTon} TON) · Редкие модели дороже`;
 
   const box = document.getElementById("nftModelsContainer");
   box.innerHTML = col.models.map((m, mIdx) => {
@@ -1837,10 +1845,34 @@ targetInput.addEventListener("input", () => {
   resolveTimer = setTimeout(() => resolveUsername(targetInput.value), 420);
 });
 
-document.getElementById("fillSelfBtn").addEventListener("click", () => {
+// PART 3: Recipient toggle "Self / Friend"
+let recipientMode = 'self'; // 'self' or 'friend'
+
+document.getElementById("recipientToggleSelf")?.addEventListener("click", () => {
+  recipientMode = 'self';
+  document.getElementById("recipientToggleSelf").classList.add("active");
+  document.getElementById("recipientToggleFriend").classList.remove("active");
+
   const u = tg?.initDataUnsafe?.user?.username;
-  if (u) { targetInput.value = `@${u}`; resolveUsername(`@${u}`); }
+  if (u) {
+    targetInput.value = `@${u}`;
+    resolveUsername(`@${u}`);
+  }
+  haptic("light");
 });
+
+document.getElementById("recipientToggleFriend")?.addEventListener("click", () => {
+  recipientMode = 'friend';
+  document.getElementById("recipientToggleFriend").classList.add("active");
+  document.getElementById("recipientToggleSelf").classList.remove("active");
+
+  targetInput.value = "";
+  resolvedRecipient = null;
+  userPreview.className = "user-preview";
+  targetInput.focus();
+  haptic("light");
+});
+
 document.getElementById("clearUsernameBtn").addEventListener("click", () => {
   targetInput.value = "";
   resolvedRecipient = null;
@@ -1848,17 +1880,56 @@ document.getElementById("clearUsernameBtn").addEventListener("click", () => {
 });
 
 function renderRecentUsers() {
-  const list = STORAGE.getRecentUsers();
+  const recipients = STORAGE.getRecentRecipients();
   const box = document.getElementById("recentUsernamesBox");
-  box.innerHTML = list.map((u) => `<button type="button" class="recent-chip" data-u="${u}">${u}</button>`).join("");
-  box.querySelectorAll(".recent-chip").forEach((c) => c.addEventListener("click", () => {
-    targetInput.value = c.dataset.u;
-    resolveUsername(c.dataset.u);
+
+  if (!recipients || recipients.length === 0) {
+    box.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:8px 0;">Нет частых получателей</div>`;
+    return;
+  }
+
+  // PART 3: Enhanced recipient cards with metadata
+  box.innerHTML = recipients.slice(0, 5).map((r) => {
+    const username = r.username || r; // backward compat
+    const type = r.type || 'telegram';
+    const displayName = r.displayName || username;
+    const avatar = r.avatar || username.substring(0, 2).toUpperCase();
+
+    const typeLabels = {
+      telegram: '✈️ TG',
+      steam: '🎮 Steam',
+      other: '🎁 Другое'
+    };
+    const typeLabel = typeLabels[type] || '👤';
+
+    return `
+      <div class="recent-recipient-card" data-username="${username}" data-type="${type}">
+        <div class="recent-recipient-avatar">${avatar}</div>
+        <div class="recent-recipient-info">
+          <div class="recent-recipient-name">${displayName}</div>
+          <div class="recent-recipient-handle">${username}</div>
+        </div>
+        <div class="recent-recipient-type">${typeLabel}</div>
+      </div>
+    `;
+  }).join("");
+
+  // PART 3: Click handler for enhanced recipient cards
+  box.querySelectorAll(".recent-recipient-card").forEach((card) => card.addEventListener("click", () => {
+    const username = card.dataset.username;
+    targetInput.value = username;
+    resolveUsername(username);
+    haptic("light");
   }));
 }
 
-function saveRecentUser(u) {
-  STORAGE.saveRecentUser(u);
+function saveRecentUser(u, metadata = {}) {
+  STORAGE.saveRecentRecipient({
+    username: u,
+    type: metadata.type || 'telegram',
+    displayName: metadata.displayName || u,
+    avatar: metadata.avatar || u.substring(0, 2).toUpperCase()
+  });
   renderRecentUsers();
 }
 
@@ -1920,32 +1991,100 @@ async function syncBalance() {
 function renderOrders() {
   const box = document.getElementById("ordersList");
   const list = loadOrders();
-  if (!list.length) { box.innerHTML = `<div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">Заказов пока нет</div>`; return; }
+  if (!list.length) {
+    box.innerHTML = `<div style="text-align:center; padding:24px; color:var(--muted); font-size:13px;">Заказов пока нет</div>`;
+    return;
+  }
+
+  // PART 3: Enhanced order cards with repeat button and delivery details
   box.innerHTML = list.map((o) => {
-    // Format Steam recipient beautifully
+    // Parse target for display
     let displayTarget = o.target || "—";
-    let copyText = o.target || "—";
+    let recipientUsername = "";
+    let recipientType = "telegram";
 
     try {
       const parsed = JSON.parse(o.target);
       if (parsed.steam_login) {
         const amount = parsed.amount_rub || 0;
-        displayTarget = `Steam: <b>${parsed.steam_login}</b> · ${fmt(amount)} ₽ (RUB)`;
-        copyText = parsed.steam_login;
+        displayTarget = `🎮 Steam: <b>${parsed.steam_login}</b> (${fmt(amount)} ₽)`;
+        recipientUsername = parsed.steam_login;
+        recipientType = "steam";
       }
     } catch (e) {
-      // Not JSON, use as-is
+      // Plain Telegram username
+      displayTarget = `✈️ ${o.target}`;
+      recipientUsername = o.target;
+    }
+
+    // Status styling
+    const statusClass = o.status === 'paid' ? 'paid' : o.status === 'pending' ? 'pending' : 'cancelled';
+    const statusText = o.statusText || 'Неизвестно';
+
+    // Delivery proof (if available)
+    let deliveryProofHTML = '';
+    if (o.delivery_proof || o.delivered_at) {
+      deliveryProofHTML = `
+        <div class="order-delivery-proof">
+          <div class="order-delivery-proof-title">✅ Доставлено</div>
+          ${o.delivery_proof ? `<div class="order-delivery-proof-text">${o.delivery_proof}</div>` : ''}
+          ${o.delivered_at ? `<div class="order-delivery-proof-text" style="margin-top:4px;">📅 ${new Date(o.delivered_at).toLocaleString('ru-RU')}</div>` : ''}
+        </div>
+      `;
     }
 
     return `
-      <div class="order-row">
-        <div class="order-top"><span>#${o.id} · ${o.itemLabel}</span><span>${o.priceLabel}</span></div>
-        <div class="order-sub">Получатель: ${displayTarget} · ${o.method} · ${o.statusText}<br>${o.dateText}</div>
-        <button class="order-copy-btn" data-text="${copyText.replace(/"/g, "&quot;")}" style="font-size:11px; margin-top:6px; padding:4px 8px; background:var(--border); border:none; border-radius:4px; cursor:pointer; color:var(--text); font-weight:600;">📋 Скопировать</button>
+      <div class="order-card" data-order-id="${o.id}">
+        <div class="order-card-header">
+          <div>
+            <div class="order-card-title">${o.itemLabel || 'Товар'}</div>
+            <div class="order-card-id">#${o.id} · ${o.dateText || '—'}</div>
+          </div>
+          <div>
+            <div class="order-card-price">${o.priceLabel || '—'}</div>
+            <div class="order-card-status ${statusClass}">${statusText}</div>
+          </div>
+        </div>
+
+        <div class="order-card-body">
+          <div class="order-card-row">
+            <div class="order-card-label">Получатель:</div>
+            <div class="order-card-value">${displayTarget}</div>
+          </div>
+          <div class="order-card-row">
+            <div class="order-card-label">Способ оплаты:</div>
+            <div class="order-card-value">${o.method || '—'}</div>
+          </div>
+          ${o.quantity ? `
+          <div class="order-card-row">
+            <div class="order-card-label">Количество:</div>
+            <div class="order-card-value">${o.quantity}</div>
+          </div>
+          ` : ''}
+        </div>
+
+        ${deliveryProofHTML}
+
+        <div class="order-card-actions">
+          <button class="order-action-btn order-copy-btn" data-text="${recipientUsername.replace(/"/g, "&quot;")}">
+            📋 Скопировать
+          </button>
+          <button class="order-action-btn primary order-repeat-btn"
+                  data-order='${JSON.stringify({
+                    itemId: o.itemId,
+                    itemLabel: o.itemLabel,
+                    target: o.target,
+                    quantity: o.quantity || 1,
+                    recipientType: recipientType
+                  }).replace(/'/g, "&#39;")}'>
+            🔄 Повторить
+          </button>
+        </div>
       </div>
     `;
   }).join("");
 
+  // Copy button handler
   document.querySelectorAll(".order-copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
@@ -1957,7 +2096,109 @@ function renderOrders() {
       } catch (e) {}
     });
   });
+
+  // PART 3: Repeat order button handler
+  document.querySelectorAll(".order-repeat-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      try {
+        const orderData = JSON.parse(btn.dataset.order.replace(/&#39;/g, "'"));
+        repeatOrder(orderData);
+        haptic("medium");
+      } catch (e) {
+        console.error("Failed to parse order data:", e);
+      }
+    });
+  });
 }
+
+// PART 3: Repeat order function
+function repeatOrder(orderData) {
+  const { itemId, itemLabel, target, quantity, recipientType } = orderData;
+
+  // Find the product/category
+  let foundItem = null;
+  let foundCategory = null;
+
+  // Search in CATEGORIES
+  window.CATEGORIES?.forEach((cat) => {
+    cat.items?.forEach((item) => {
+      if (item.id === itemId || item.title === itemLabel) {
+        foundItem = item;
+        foundCategory = cat;
+      }
+    });
+  });
+
+  // Search in NFT collections
+  if (!foundItem) {
+    window.NFT_COLLECTIONS?.forEach((collection) => {
+      collection.items?.forEach((nft) => {
+        if (nft.id === itemId || nft.title === itemLabel) {
+          foundItem = nft;
+          foundCategory = collection;
+        }
+      });
+    });
+  }
+
+  if (!foundItem) {
+    alert(`❌ Товар "${itemLabel}" больше не доступен`);
+    return;
+  }
+
+  // Navigate to product screen
+  if (foundItem.view === 'stars') {
+    // Open Stars screen with prefilled data
+    showScreen('screen-stars');
+
+    // Set recipient
+    setTimeout(() => {
+      const targetInput = document.getElementById("targetUsername");
+      if (targetInput && target) {
+        targetInput.value = target;
+        resolveUsername(target);
+      }
+
+      // Set quantity if custom
+      const qtyInput = document.getElementById("starsCustomAmount");
+      if (qtyInput && quantity) {
+        qtyInput.value = quantity;
+      }
+    }, 100);
+  } else if (foundItem.view === 'steam') {
+    // Open Steam screen
+    showScreen('screen-steam');
+
+    setTimeout(() => {
+      try {
+        const parsed = JSON.parse(target);
+        const loginInput = document.getElementById("steamLogin");
+        const amountInput = document.getElementById("steamAmount");
+
+        if (loginInput && parsed.steam_login) {
+          loginInput.value = parsed.steam_login;
+        }
+        if (amountInput && parsed.amount_rub) {
+          amountInput.value = parsed.amount_rub;
+        }
+      } catch (e) {}
+    }, 100);
+  } else {
+    // Regular product - open checkout
+    openCheckout(foundItem, foundCategory);
+
+    setTimeout(() => {
+      const targetInput = document.getElementById("targetUsername");
+      if (targetInput && target) {
+        targetInput.value = target;
+        resolveUsername(target);
+      }
+    }, 100);
+  }
+
+  alert(`✅ Заказ "${itemLabel}" подготовлен к повтору!\n\nПроверьте детали и нажмите "Оплатить"`);
+}
+
 
 // PART 2B: Replace "Clear" with "Refresh" for orders
 document.getElementById("refreshOrdersBtn")?.addEventListener("click", async () => {
@@ -2685,6 +2926,21 @@ if (document.readyState === "loading") {
     if (typeof updateOrdersBadge === 'function') updateOrdersBadge();
     if (typeof updateHubQuote === 'function') updateHubQuote();
     if (typeof renderRecentUsers === 'function') renderRecentUsers();
+
+    // PART 3: Initialize recipient toggle to "Self" by default
+    const selfToggleBtn = document.getElementById("recipientToggleSelf");
+    if (selfToggleBtn) {
+      selfToggleBtn.classList.add("active");
+      recipientMode = 'self';
+
+      // Auto-fill with current user's username
+      const currentUsername = tg?.initDataUnsafe?.user?.username;
+      const targetInput = document.getElementById("targetUsername");
+      if (currentUsername && targetInput) {
+        targetInput.value = `@${currentUsername}`;
+        setTimeout(() => resolveUsername(`@${currentUsername}`), 500);
+      }
+    }
 
     // PART 2A: Start TON rate auto-fetcher
     startTonRateAutoFetch();
