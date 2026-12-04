@@ -1885,7 +1885,7 @@ document.getElementById("confirmTopupBtn").addEventListener("click", async () =>
     return;
   }
 
-  // Prevent duplicate requests
+  // PART 1 FIX: Double-click protection with strict flag
   if (btn.dataset.requesting === "true") {
     st.textContent = "⏳ Запрос уже отправлен...";
     return;
@@ -1895,34 +1895,36 @@ document.getElementById("confirmTopupBtn").addEventListener("click", async () =>
   btn.disabled = true;
   st.textContent = "Готовим QR-код...";
 
-  const d = await API.requestTopup(tg?.initData || "", amount, "СБП / QR", (typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code || null);
+  try {
+    const d = await API.requestTopup(tg?.initData || "", amount, "СБП / QR", (typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code || null);
 
-  btn.dataset.requesting = "false";
-
-  if (d?.ok) {
-    st.textContent = "";
-    document.getElementById("topupQrMeta").innerHTML = `Заявка <b>#${d.topup_id}</b> · Сумма: <b>${fmt(amount)} ₽</b>`;
-    document.getElementById("topupQrImg").src = `${CONFIG.API_BASE}/api/sbp_qr.png?t=${Date.now()}`;
-    document.getElementById("topupQrImg").onerror = () => {
-      document.getElementById("topupQrImg").alt = "QR недоступен";
-    };
-    document.getElementById("topupPayLink").href = d.pay_url || CONFIG.DEFAULT_PAY_URL;
-    document.getElementById("topupQrBox").classList.add("open");
-  } else {
-    let errorMsg = "Ошибка при создании заявки";
-    if (!isOnline()) {
-      errorMsg = "❌ Нет интернета";
-    } else if (d?.error) {
-      errorMsg = `❌ ${d.error}`;
-    } else if (!tg?.initData) {
-      errorMsg = "❌ Откройте приложение внутри Telegram";
+    if (d?.ok) {
+      st.textContent = "";
+      document.getElementById("topupQrMeta").innerHTML = `Заявка <b>#${d.topup_id}</b> · Сумма: <b>${fmt(amount)} ₽</b>`;
+      document.getElementById("topupQrImg").src = `${CONFIG.API_BASE}/api/sbp_qr.png?t=${Date.now()}`;
+      document.getElementById("topupQrImg").onerror = () => {
+        document.getElementById("topupQrImg").alt = "QR недоступен";
+      };
+      document.getElementById("topupPayLink").href = d.pay_url || CONFIG.DEFAULT_PAY_URL;
+      document.getElementById("topupQrBox").classList.add("open");
     } else {
-      errorMsg = "❌ Сервер недоступен — проверьте соединение";
+      let errorMsg = "Ошибка при создании заявки";
+      if (!isOnline()) {
+        errorMsg = "❌ Нет интернета";
+      } else if (d?.error) {
+        errorMsg = `❌ ${d.error}`;
+      } else if (!tg?.initData) {
+        errorMsg = "❌ Откройте приложение внутри Telegram";
+      } else {
+        errorMsg = "❌ Сервер недоступен — проверьте соединение";
+      }
+      st.textContent = errorMsg;
     }
-    st.textContent = errorMsg;
+  } finally {
+    // PART 1 FIX: Always reset flag in finally block to allow retry
+    btn.dataset.requesting = "false";
+    btn.disabled = false;
   }
-
-  btn.disabled = false;
 });
 
 const payModal = document.getElementById("payModal");
@@ -2267,8 +2269,16 @@ document.getElementById("payWithBalanceBtn").addEventListener("click", async () 
 });
 
 document.getElementById("payWithCryptoBtn").addEventListener("click", async () => {
+  // PART 1 FIX: Double-click protection for crypto payments
+  if (window.isPayingCrypto) return;
+  window.isPayingCrypto = true;
+
   const st = document.getElementById("payModalStatus");
+  const btn = document.getElementById("payWithCryptoBtn");
+  const wasDisabled = btn.disabled;
+  btn.disabled = true;
   const recipient = currentCheckoutTarget || "";
+
   try {
     if (!recipient || recipient.length < 2) throw new Error("Укажи корректного получателя");
     if (typeof tonConnectUI === 'undefined' || !tonConnectUI.wallet) {
@@ -2313,6 +2323,10 @@ document.getElementById("payWithCryptoBtn").addEventListener("click", async () =
     } else {
       st.textContent = "Оплата отменена пользователем";
     }
+  } finally {
+    // PART 1 FIX: Always reset flag in finally block
+    window.isPayingCrypto = false;
+    btn.disabled = wasDisabled;
   }
 });
 
