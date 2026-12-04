@@ -72,6 +72,26 @@ const haptic = (style = "light") => {
 
 // window.debugLog("✓ Core utilities (tg, fmt, haptic) initialized");
 
+/**
+ * Resolves a storage key that can be either a function or a string.
+ * - If keyOrPrefix is a function: calls it with userId
+ * - If keyOrPrefix is a string and userId provided: returns `${keyOrPrefix}_${userId}`
+ * - Otherwise: returns keyOrPrefix as-is
+ */
+function resolveUserStorageKey(keyOrPrefix, userId) {
+  if (typeof keyOrPrefix === 'function') {
+    return keyOrPrefix(userId);
+  }
+  if (typeof keyOrPrefix === 'string' && userId) {
+    // Check if key already has user ID pattern (avoid double suffix)
+    if (keyOrPrefix.includes('_v') || keyOrPrefix.includes(String(userId))) {
+      return keyOrPrefix;
+    }
+    return `${keyOrPrefix}_${userId}`;
+  }
+  return keyOrPrefix;
+}
+
 // Dynamic TON rate fetching
 // Legacy variable for backward compatibility (synced with tonRate in fetchTonRate)
 let currentTonRate = CONFIG.TON_RATE_RUB;
@@ -375,7 +395,7 @@ function loadAppliedPromoFromStorage() {
   if (!userId) return;
 
   try {
-    const promoKey = CONFIG.PROMO_KEY(userId);
+    const promoKey = resolveUserStorageKey(CONFIG.PROMO_KEY, userId);
     appliedPromo = STORAGE.getJSON(promoKey, null);
   } catch (e) {
     console.error('Failed to load appliedPromo:', e);
@@ -616,7 +636,7 @@ async function syncAllData(force = false) {
 
     // Sync orders
     if (Array.isArray(data.orders)) {
-      const ordersKey = CONFIG.ORDERS_KEY(userId);
+      const ordersKey = resolveUserStorageKey(CONFIG.ORDERS_KEY, userId);
       STORAGE.setJSON(ordersKey, data.orders);
       updateOrdersBadge();
     }
@@ -635,7 +655,7 @@ async function syncAllData(force = false) {
 
     // Sync applied promos (from promo_redemptions table)
     if (Array.isArray(data.applied_promos) && data.applied_promos.length > 0) {
-      const promoKey = CONFIG.PROMO_KEY(userId);
+      const promoKey = resolveUserStorageKey(CONFIG.PROMO_KEY, userId);
       const latestPromo = data.applied_promos[data.applied_promos.length - 1];
       appliedPromo = {
         code: latestPromo.promo_code,
@@ -662,7 +682,7 @@ async function syncAllData(force = false) {
     }
 
     // Calculate and save user stats
-    const orders = STORAGE.getJSON(CONFIG.ORDERS_KEY(userId), []);
+    const orders = STORAGE.getJSON(resolveUserStorageKey(CONFIG.ORDERS_KEY, userId), []);
     let totalSpent = 0;
     let totalStarsBought = 0;
     orders.forEach(order => {
@@ -1965,7 +1985,7 @@ function setRubBalance(val, animate = false) {
   // PART 2B: Save to user-scoped key
   const userId = tg?.initDataUnsafe?.user?.id;
   if (userId) {
-    const balanceKey = CONFIG.BALANCE_KEY(userId);
+    const balanceKey = resolveUserStorageKey(CONFIG.BALANCE_KEY, userId);
     localStorage.setItem(balanceKey, String(rubBalance));
   }
 
@@ -2432,7 +2452,7 @@ document.getElementById("applyPromoBtn").addEventListener("click", async () => {
     const userId = tg?.initDataUnsafe?.user?.id;
     if (userId) {
       appliedPromo = { code, bonus_percent: d.bonus_percent || 10 };
-      STORAGE.setJSON(CONFIG.PROMO_KEY(userId), appliedPromo);
+      STORAGE.setJSON(resolveUserStorageKey(CONFIG.PROMO_KEY, userId), appliedPromo);
     }
   }
 
