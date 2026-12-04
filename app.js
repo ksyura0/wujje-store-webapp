@@ -73,25 +73,8 @@ const haptic = (style = "light") => {
 // window.debugLog("✓ Core utilities (tg, fmt, haptic) initialized");
 
 // Dynamic TON rate fetching
+// Legacy variable for backward compatibility (synced with tonRate in fetchTonRate)
 let currentTonRate = CONFIG.TON_RATE_RUB;
-async function fetchTonRate() {
-  try {
-    const response = await fetch("https://tonapi.io/v2/rates?tokens=ton&currencies=RUB", {
-      headers: { "accept": "application/json" }
-    });
-    if (!response.ok) throw new Error("Failed to fetch rate");
-    const data = await response.json();
-    if (data.rates?.TON?.RUB) {
-      currentTonRate = Math.round(data.rates.TON.RUB);
-      // window.debugLog(`✓ TON rate updated: ${currentTonRate} ₽`);
-    }
-  } catch (error) {
-    console.warn("Failed to fetch TON rate, using default:", error);
-    currentTonRate = CONFIG.TON_RATE_RUB;
-  }
-}
-fetchTonRate();
-setInterval(fetchTonRate, 300000); // Update every 5 minutes
 
 // Lottie animation handler for NFT gifts
 const animationInstances = {};
@@ -458,6 +441,9 @@ async function fetchTonRate(forceRefresh = false) {
         spread: rateData.spread_percent
       });
 
+      // Update legacy currentTonRate for compatibility
+      currentTonRate = tonRate;
+
       // Recalculate all TON prices after rate update
       recalculateTonPrices();
 
@@ -528,6 +514,19 @@ function recalculateTonPrices() {
       ) : []
     }));
     renderCategories?.();
+  }
+
+  // Recalc custom Stars input field (if has value)
+  const customStarsInput = document.getElementById("customStarsInput");
+  if (customStarsInput?.value?.trim()) {
+    const starsVal = Number(customStarsInput.value);
+    if (starsVal > 0) {
+      const quote = calcQuote(starsVal);
+      const customQuoteRub = document.getElementById("customQuoteRub");
+      const customQuoteTon = document.getElementById("customQuoteTon");
+      if (customQuoteRub) customQuoteRub.textContent = `${fmt(quote.rub)} ₽`;
+      if (customQuoteTon) customQuoteTon.textContent = `${quote.ton} TON`;
+    }
   }
 
   // Update checkout modal if open
