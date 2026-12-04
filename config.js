@@ -21,14 +21,20 @@ const CONFIG = {
   TON_RATE_CACHE_TTL_MS: 90000,       // Cache valid for 90s
   TON_RATE_MAX_VARIANCE_PERCENT: 5,   // Max allowed price variance at checkout
 
-  // Storage Keys (localStorage) - PART 2: now user-scoped
-  ORDERS_KEY: (userId) => `wujje_orders_${userId}_v2`,
-  RECENT_KEY: (userId) => `wujje_recent_${userId}_v2`,
-  PROMO_KEY: (userId) => `wujje_promo_${userId}_v2`,
+  // PART 2B: Sync Settings
+  SYNC_DEBOUNCE_MS: 2000,            // Minimum time between syncs
+  SYNC_CACHE_TTL_MS: 30000,          // Consider data fresh for 30s
+
+  // Storage Keys (localStorage) - PART 2B: fully user-scoped
+  ORDERS_KEY: (userId) => `wujje_orders_${userId}_v3`,
+  RECENT_KEY: (userId) => `wujje_recent_${userId}_v3`,
+  PROMO_KEY: (userId) => `wujje_promo_${userId}_v3`,
   THEME_KEY: "wujje_theme_v1",
-  BALANCE_KEY: (userId) => `wujje_balance_${userId}_v2`,
+  BALANCE_KEY: (userId) => `wujje_balance_${userId}_v3`,
   TON_RATE_KEY: "wujje_ton_rate_live",
-  LAST_SYNC_KEY: (userId) => `wujje_sync_${userId}`
+  LAST_SYNC_KEY: (userId) => `wujje_sync_${userId}_v3`,
+  REFERRAL_KEY: (userId) => `wujje_referral_${userId}_v3`,
+  STATS_KEY: (userId) => `wujje_stats_${userId}_v3`
 };
 
 /**
@@ -388,10 +394,70 @@ const STORAGE = {
   },
 
   /**
-   * PART 2A: Get full TON rate info (rate + metadata)
+   * PART 2B: Get full TON rate info (rate + metadata)
    */
   getTonRateInfo() {
     return this.getJSON(CONFIG.TON_RATE_KEY, null);
+  },
+
+  /**
+   * PART 2B: Save referral stats
+   */
+  saveReferralStats(userId, stats) {
+    const key = typeof CONFIG.REFERRAL_KEY === 'function' ? CONFIG.REFERRAL_KEY(userId) : `wujje_referral_${userId}_v3`;
+    return this.setJSON(key, {
+      ...stats,
+      timestamp: Date.now()
+    });
+  },
+
+  /**
+   * PART 2B: Get cached referral stats
+   */
+  getReferralStats(userId) {
+    const key = typeof CONFIG.REFERRAL_KEY === 'function' ? CONFIG.REFERRAL_KEY(userId) : `wujje_referral_${userId}_v3`;
+    const cached = this.getJSON(key, null);
+    if (cached && cached.timestamp && Date.now() - cached.timestamp < CONFIG.SYNC_CACHE_TTL_MS) {
+      return cached;
+    }
+    return null;
+  },
+
+  /**
+   * PART 2B: Save user stats (spent, stars, orders count)
+   */
+  saveUserStats(userId, stats) {
+    const key = typeof CONFIG.STATS_KEY === 'function' ? CONFIG.STATS_KEY(userId) : `wujje_stats_${userId}_v3`;
+    return this.setJSON(key, {
+      ...stats,
+      timestamp: Date.now()
+    });
+  },
+
+  /**
+   * PART 2B: Get cached user stats
+   */
+  getUserStats(userId) {
+    const key = typeof CONFIG.STATS_KEY === 'function' ? CONFIG.STATS_KEY(userId) : `wujje_stats_${userId}_v3`;
+    return this.getJSON(key, null);
+  },
+
+  /**
+   * PART 2B: Mark last sync timestamp
+   */
+  markLastSync(userId) {
+    const key = typeof CONFIG.LAST_SYNC_KEY === 'function' ? CONFIG.LAST_SYNC_KEY(userId) : `wujje_sync_${userId}_v3`;
+    return this.setJSON(key, { timestamp: Date.now() });
+  },
+
+  /**
+   * PART 2B: Check if sync is needed (based on debounce)
+   */
+  shouldSync(userId) {
+    const key = typeof CONFIG.LAST_SYNC_KEY === 'function' ? CONFIG.LAST_SYNC_KEY(userId) : `wujje_sync_${userId}_v3`;
+    const cached = this.getJSON(key, null);
+    if (!cached || !cached.timestamp) return true;
+    return Date.now() - cached.timestamp > CONFIG.SYNC_DEBOUNCE_MS;
   }
 };
 

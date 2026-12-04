@@ -25,6 +25,12 @@
     </div>
   </div>
 
+  <!-- PART 2B: Sync indicator -->
+  <div id="syncIndicator" class="sync-indicator" style="display:none;opacity:0;">
+    <div class="sync-spinner"></div>
+    <span>Синхронизация...</span>
+  </div>
+
   <div class="ambient-bg">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -230,7 +236,7 @@
       <div class="glass-card">
         <div class="field-top">
           <span class="field-label">История твоих заказов</span>
-          <button id="clearOrdersBtn" class="mini-btn" type="button">Очистить</button>
+          <button id="refreshOrdersBtn" class="mini-btn" type="button">🔄 Обновить</button>
         </div>
         <div id="ordersList"></div>
       </div>

@@ -386,6 +386,10 @@ let resolveSeq = 0;
 let appliedPromo = (() => { try { return JSON.parse(localStorage.getItem(CONFIG.PROMO_KEY) || "null"); } catch { return null; } })();
 let referralStats = { total_refs: 0, verified_refs: 0, earned_rub: 0, claimed_rub: 0, available_rub: 0 };
 
+// PART 2B: Sync state tracking
+let isSyncing = false;
+let lastSyncTimestamp = 0;
+
 const tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
   manifestUrl: CONFIG.MANIFEST_URL,
   buttonRootId: "ton-connect-btn"
@@ -532,42 +536,100 @@ function recalculateTonPrices() {
   window.__diagnosticLog('info', 'All TON prices recalculated');
 }
 
-// PART 2: Unified data sync - called on app startup and tab switches
-async function syncAllData() {
+// PART 2B: Show/hide sync indicator
+function showSyncIndicator(show) {
+  let indicator = document.getElementById("syncIndicator");
+
+  if (!indicator && show) {
+    // Create indicator on first use
+    indicator = document.createElement("div");
+    indicator.id = "syncIndicator";
+    indicator.className = "sync-indicator";
+    indicator.innerHTML = `
+      <div class="sync-spinner"></div>
+      <span>Синхронизация...</span>
+    `;
+    document.body.appendChild(indicator);
+  }
+
+  if (indicator) {
+    if (show) {
+      indicator.classList.add("visible");
+    } else {
+      indicator.classList.remove("visible");
+    }
+  }
+}
+
+// PART 2B: Unified data sync with loading indicator and caching
+async function syncAllData(force = false) {
   if (!tg?.initData) return;
 
+  const userId = tg?.initDataUnsafe?.user?.id;
+  if (!userId) return;
+
+  // Check debounce
+  if (!force && !STORAGE.shouldSync(userId)) {
+    window.__diagnosticLog('info', 'Sync skipped (debounce)', { userId });
+    return;
+  }
+
+  // Prevent concurrent syncs
+  if (isSyncing) {
+    window.__diagnosticLog('warn', 'Sync already in progress');
+    return;
+  }
+
+  isSyncing = true;
+  showSyncIndicator(true);
+
   try {
-    window.__diagnosticLog('info', 'Syncing all data from server...');
+    window.__diagnosticLog('info', 'Syncing all data from server...', { userId });
     const data = await API.syncAll(tg.initData);
 
     if (!data?.ok) {
       console.warn("Sync failed:", data?.error);
+      showSyncIndicator(false);
+      isSyncing = false;
       return;
     }
 
-    const userId = data.user_id;
-
     // Sync balance
     if (typeof data.rub_balance === 'number') {
-      rubBalance = data.rub_balance;
-      setRubBalance(rubBalance, false);
+      const shouldAnimate = balanceInitialized && data.rub_balance !== rubBalance;
+      setRubBalance(data.rub_balance, shouldAnimate);
+      balanceInitialized = true;
     }
 
     // Sync orders
     if (Array.isArray(data.orders)) {
-      const ordersKey = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
+      const ordersKey = CONFIG.ORDERS_KEY(userId);
       STORAGE.setJSON(ordersKey, data.orders);
+      updateOrdersBadge();
     }
 
     // Sync referral info
     if (data.referral_info) {
-      window.referralInfo = data.referral_info;
+      referralStats = {
+        total_refs: data.referral_info.total_refs || 0,
+        verified_refs: data.referral_info.verified_refs || 0,
+        earned_rub: data.referral_info.earned_rub || 0,
+        claimed_rub: data.referral_info.claimed_rub || 0,
+        available_rub: data.referral_info.available_rub || 0
+      };
+      STORAGE.saveReferralStats(userId, referralStats);
     }
 
-    // Sync applied promos
-    if (Array.isArray(data.applied_promos)) {
-      const promoKey = typeof CONFIG.PROMO_KEY === 'function' ? CONFIG.PROMO_KEY(userId) : CONFIG.PROMO_KEY;
-      STORAGE.setJSON(promoKey, data.applied_promos);
+    // Sync applied promos (from promo_redemptions table)
+    if (Array.isArray(data.applied_promos) && data.applied_promos.length > 0) {
+      const promoKey = CONFIG.PROMO_KEY(userId);
+      const latestPromo = data.applied_promos[data.applied_promos.length - 1];
+      appliedPromo = {
+        code: latestPromo.promo_code,
+        discount: latestPromo.discount_rub || 0,
+        applied_at: latestPromo.redeemed_at
+      };
+      STORAGE.setJSON(promoKey, appliedPromo);
     }
 
     // PART 2A: Sync TON rate with metadata
@@ -576,9 +638,9 @@ async function syncAllData() {
       lastTonRateFetch = Date.now();
 
       STORAGE.saveTonRate(data.ton_rate, {
-        rate_raw: data.ton_rate_info?.rate,
-        spread_percent: data.ton_rate_info?.spread_percent,
-        last_update: data.ton_rate_info?.last_update,
+        rate_raw: data.ton_rate_info?.rate_raw || data.ton_rate,
+        spread_percent: data.ton_rate_info?.spread_percent || 0,
+        last_update: data.ton_rate_info?.last_update || Date.now(),
         source: 'sync_all'
       });
 
@@ -586,47 +648,47 @@ async function syncAllData() {
       recalculateTonPrices();
     }
 
-    // Recalculate ranks and achievements based on synced data
-    await recalculateRanksAndAchievements(userId);
-
-    window.__diagnosticLog('info', 'All data synced successfully', { userId, balance: rubBalance, tonRate });
-  } catch (e) {
-    console.error("syncAllData error:", e);
-  }
-}
-
-// PART 2: Recalculate ranks and achievements from server data
-async function recalculateRanksAndAchievements(userId) {
-  try {
-    const ordersKey = typeof CONFIG.ORDERS_KEY === 'function' ? CONFIG.ORDERS_KEY(userId) : CONFIG.ORDERS_KEY;
-    const orders = STORAGE.getJSON(ordersKey, []);
-
-    // Calculate stats
+    // Calculate and save user stats
+    const orders = STORAGE.getJSON(CONFIG.ORDERS_KEY(userId), []);
     let totalSpent = 0;
     let totalStarsBought = 0;
-    let ordersCount = orders.length;
-
     orders.forEach(order => {
-      if (order.rub) totalSpent += order.rub;
-      if (order.stars) totalStarsBought += order.stars;
+      totalSpent += order.rub || order.rubAmount || 0;
+      totalStarsBought += order.stars || 0;
     });
 
-    // Update achievements display
-    const achievements = {
-      "🎯 Первый шаг": ordersCount >= 1,
-      "⭐ Стрелок": totalStarsBought >= 100,
-      "💰 Спонсор": totalSpent >= 50000,
-      "🎟 Промо": (window.referralInfo?.appliedPromos?.length || 0) > 0
+    const stats = {
+      spent_rub: totalSpent,
+      stars_bought: totalStarsBought,
+      orders_count: orders.length,
+      has_promo: Boolean(appliedPromo?.code),
+      has_referrals: (referralStats.total_refs || 0) >= 1
     };
+    STORAGE.saveUserStats(userId, stats);
 
-    // Store achievements
-    if (typeof window.updateAchievementsDisplay === 'function') {
-      window.updateAchievementsDisplay(achievements);
-    }
+    // Mark sync timestamp
+    STORAGE.markLastSync(userId);
+    lastSyncTimestamp = Date.now();
+
+    // Re-render current view if needed
+    if (currentView === "profile") renderProfile();
+    if (currentView === "orders") renderOrders();
+
+    window.__diagnosticLog('info', 'All data synced successfully', {
+      userId,
+      balance: rubBalance,
+      tonRate,
+      orders: orders.length,
+      stats
+    });
   } catch (e) {
-    console.error("Error recalculating achievements:", e);
+    console.error("syncAllData error:", e);
+  } finally {
+    showSyncIndicator(false);
+    isSyncing = false;
   }
 }
+
 
 tonConnectUI.onStatusChange(async (wallet) => {
   // window.debugLog(`Wallet status changed: ${wallet ? "connected" : "disconnected"}`);
@@ -796,6 +858,19 @@ function switchScreen(viewName, title, sub, markImg = null) {
   // Render gifts feed when switching to nft-list screen
   if (viewName === "nft-list" && typeof renderGiftsFeed === 'function') {
     renderGiftsFeed("");
+  }
+
+  // PART 2B: Sync data when switching to orders or profile
+  if (viewName === "orders" || viewName === "profile") {
+    syncAllData(false).then(() => {
+      if (viewName === "orders") renderOrders();
+      if (viewName === "profile") renderProfile();
+    }).catch(e => {
+      console.error("Failed to sync data on view switch:", e);
+      // Still render with cached data
+      if (viewName === "orders") renderOrders();
+      if (viewName === "profile") renderProfile();
+    });
   }
 }
 window.switchScreen = switchScreen;
@@ -1802,7 +1877,14 @@ function updateOrdersBadge() {
 function setRubBalance(val, animate = false) {
   const old = typeof rubBalance !== 'undefined' ? rubBalance : 0;
   rubBalance = val;
-  localStorage.setItem(CONFIG.BALANCE_KEY, String(rubBalance));
+
+  // PART 2B: Save to user-scoped key
+  const userId = tg?.initDataUnsafe?.user?.id;
+  if (userId) {
+    const balanceKey = CONFIG.BALANCE_KEY(userId);
+    localStorage.setItem(balanceKey, String(rubBalance));
+  }
+
   document.getElementById("rubBalanceText").textContent = `${fmt(rubBalance)} ₽`;
 
   const hint = document.getElementById("balanceCapacityHint");
@@ -1876,10 +1958,27 @@ function renderOrders() {
     });
   });
 }
-document.getElementById("clearOrdersBtn").addEventListener("click", () => {
-  STORAGE.clearOrders();
-  updateOrdersBadge();
-  renderOrders();
+
+// PART 2B: Replace "Clear" with "Refresh" for orders
+document.getElementById("refreshOrdersBtn")?.addEventListener("click", async () => {
+  const userId = tg?.initDataUnsafe?.user?.id;
+  if (!userId) return;
+
+  // Show loading indicator
+  const btn = document.getElementById("refreshOrdersBtn");
+  const originalText = btn.textContent;
+  btn.textContent = "⏳ Обновление...";
+  btn.disabled = true;
+
+  try {
+    await syncAllData(true); // Force refresh
+    renderOrders();
+  } catch (e) {
+    console.error("Failed to refresh orders:", e);
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
 });
 
 document.getElementById("productSearchInput")?.addEventListener("input", (e) => {
@@ -1961,14 +2060,19 @@ async function syncReferralInfo() {
 
 function renderProfile() {
   const u = tg?.initDataUnsafe?.user;
+  const userId = u?.id;
   const name = [u?.first_name, u?.last_name].filter(Boolean).join(" ") || "Покупатель";
   document.getElementById("profileName").textContent = name;
   document.getElementById("profileHandle").textContent = `${u?.username ? "@" + u.username : "без @username"} · ${u?.id ? "ID " + u.id : "гость"}`;
   document.getElementById("profileAvatar").innerHTML = u?.photo_url ? `<img src="${u.photo_url}" alt="">` : name[0].toUpperCase();
 
+  // PART 2B: Load orders from user-scoped storage
   const orders = loadOrders();
   let spentRub = 0, totalStars = 0;
-  orders.forEach((o) => { spentRub += Number(o.rubAmount || 0); totalStars += Number(o.stars || 0); });
+  orders.forEach((o) => {
+    spentRub += Number(o.rub || o.rubAmount || 0);
+    totalStars += Number(o.stars || 0);
+  });
 
   document.getElementById("profileBalanceVal").textContent = `${fmt(typeof rubBalance !== 'undefined' ? rubBalance : 0)} ₽`;
   const tBal = typeof tonBalance !== 'undefined' ? tonBalance : null;
@@ -1992,11 +2096,12 @@ function renderProfile() {
   document.getElementById("profileNextRankText").textContent = next ? `До «${next.name}»: ${fmt(Math.max(0, next.minRub - spentRub))} ₽` : "Макс. ранг";
   document.getElementById("profileRankBarFill").style.width = `${next ? Math.min(100, Math.round(((spentRub - cur.minRub) / (next.minRub - cur.minRub)) * 100)) : 100}%`;
 
+  // PART 2B: Achievements with accurate promo status
   const achs = [
     { title: "🚀 Первый шаг", desc: "Оформить 1 заказ", ok: orders.length >= 1 },
     { title: "⭐ Стрелок", desc: "От 500 Stars", ok: totalStars >= 500 },
     { title: "💎 Web3", desc: "Подключить TON", ok: typeof tonConnectUI !== 'undefined' && Boolean(tonConnectUI.wallet) },
-    { title: "🎟 Промо", desc: "Ввести промокод", ok: Boolean((typeof appliedPromo !== 'undefined' ? appliedPromo : null)?.code) },
+    { title: "🎟 Промо", desc: "Ввести промокод", ok: Boolean(appliedPromo?.code) },
     { title: "🤝 Команда", desc: "Пригласить друга", ok: (referralStats.total_refs || 0) >= 1 }
   ];
   document.getElementById("achCounterText").textContent = `${achs.filter((a) => a.ok).length} / ${achs.length}`;
@@ -2584,12 +2689,13 @@ if (document.readyState === "loading") {
     // PART 2A: Start TON rate auto-fetcher
     startTonRateAutoFetch();
 
+    // PART 2B: Initial full sync on app start
+    syncAllData(false);
+
     window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
     activeFilter = "all";
     if (typeof window.renderCategories === 'function') window.renderCategories();
     if (typeof renderPackages === 'function') renderPackages();
-    if (typeof syncBalance === 'function') syncBalance();
-    if (typeof syncReferralInfo === 'function') syncReferralInfo();
     if (typeof window.switchScreen === 'function') { try { window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
     // Bind dock-btn click handlers
@@ -2601,12 +2707,9 @@ if (document.readyState === "loading") {
           haptic("light");
           if (tab === "hub") { if (typeof window.switchScreen === 'function') window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); }
           if (tab === "orders") {
-            try { if (typeof renderOrders === 'function') renderOrders(); } catch (e) { console.error("renderOrders error:", e); }
             if (typeof window.switchScreen === 'function') window.switchScreen("orders", "Мои заказы", "История покупок");
           }
           if (tab === "profile") {
-            try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) { console.error("renderProfile error:", e); }
-            try { if (typeof syncReferralInfo === 'function') syncReferralInfo(); } catch (e) { console.error("syncReferralInfo error:", e); }
             if (typeof window.switchScreen === 'function') window.switchScreen("profile", "Профиль", "Ранги, темы и рефералка");
           }
           if (tab === "faq") { if (typeof window.switchScreen === 'function') window.switchScreen("faq", "Вопросы и ответы", "Поддержка и оферта"); }
@@ -2643,12 +2746,13 @@ if (document.readyState === "loading") {
   // PART 2A: Start TON rate auto-fetcher
   startTonRateAutoFetch();
 
+  // PART 2B: Initial full sync on app start
+  syncAllData(false);
+
   window.PACKAGES = (window.PACKAGES || []).map((p) => ({ ...p, ton: rubToTonSafe(p.rub) }));
   activeFilter = "all";
   if (typeof window.renderCategories === 'function') window.renderCategories();
   if (typeof renderPackages === 'function') renderPackages();
-  if (typeof syncBalance === 'function') syncBalance();
-  if (typeof syncReferralInfo === 'function') syncReferralInfo();
   if (typeof window.switchScreen === 'function') { try { window.switchScreen("hub", "Wujje Store", "Выдача 24/7 · В наличии"); } catch (e) { console.error("switchScreen error:", e); } }
 
   document.querySelectorAll(".dock-btn").forEach((btn) => {
